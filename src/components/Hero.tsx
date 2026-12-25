@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
-import { Github, Linkedin, Mail, Download, ArrowRight, Eye, ShieldCheck, Trophy, Award } from "lucide-react";
+import { Github, Linkedin, Mail, Download, ArrowRight, Eye, ShieldCheck } from "lucide-react";
 import { SiGooglecloud } from "react-icons/si";
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform, useMotionTemplate, useReducedMotion } from "framer-motion";
 import { profile, stats, achievements, asset } from "@/lib/data";
@@ -29,6 +29,229 @@ const headWord = {
   hidden: { y: "110%" },
   show: { y: "0%", transition: { duration: 0.85, ease: [0.22, 1, 0.36, 1] as const } },
 };
+
+/* Custom Crisp Metallic Icons for Achievement HUD Badges */
+function HoloTrophyIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="relative z-10 h-3.5 w-3.5"
+      fill="none"
+      aria-hidden
+    >
+      <path
+        d="M7.5 4.5H16.5V9.5C16.5 12 14.5 14 12 14C9.5 14 7.5 12 7.5 9.5V4.5Z"
+        stroke="#F5C563"
+        strokeWidth="1.6"
+        fill="rgba(245,197,99,0.12)"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.5 6.2H5.6C5 6.2 4.6 6.7 4.7 7.3C4.9 9.2 6 10.6 7.6 11"
+        stroke="#F5C563"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M16.5 6.2H18.4C19 6.2 19.4 6.7 19.3 7.3C19.1 9.2 18 10.6 16.4 11"
+        stroke="#F5C563"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <path d="M12 14V17.2" stroke="#F5C563" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M8.5 19.5H15.5L14.6 17.2H9.4L8.5 19.5Z" fill="#F5C563" />
+    </svg>
+  );
+}
+
+function HoloMedalIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="relative z-10 h-3.5 w-3.5"
+      fill="none"
+      aria-hidden
+    >
+      <path
+        d="M8.2 3.5L10.8 8.8M15.8 3.5L13.2 8.8"
+        stroke="#CBD5E1"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <polygon
+        points="12,8.4 16.8,11.1 16.8,16.5 12,19.2 7.2,16.5 7.2,11.1"
+        stroke="#22D3EE"
+        strokeWidth="1.5"
+        fill="rgba(34,211,238,0.12)"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="13.8" r="1.8" fill="#E0F2FE" />
+    </svg>
+  );
+}
+
+interface HudAchievementBadgeProps {
+  variant: "winner" | "finalist";
+  count: string;
+  label: string;
+  title: string;
+  onClick: () => void;
+  reduced: boolean;
+  className?: string;
+  delay?: number;
+  stopPropagation?: boolean;
+}
+
+function HudAchievementBadge({
+  variant,
+  count,
+  label,
+  title,
+  onClick,
+  reduced,
+  className = "",
+  delay = 0.45,
+  stopPropagation = false,
+}: HudAchievementBadgeProps) {
+  const isWinner = variant === "winner";
+  const outerClip =
+    "polygon(8px 0%, 100% 0%, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0% 100%, 0% 8px)";
+  const innerClip =
+    "polygon(7px 0%, 100% 0%, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0% 100%, 0% 7px)";
+
+  return (
+    <motion.div
+      initial={reduced ? false : { opacity: 0, y: 8 }}
+      animate={
+        reduced
+          ? { opacity: 1, y: 0 }
+          : {
+              opacity: 1,
+              y: isWinner ? [0, -2.5, 0] : [0, 2.5, 0],
+            }
+      }
+      transition={
+        reduced
+          ? { duration: 0.01 }
+          : {
+              opacity: { duration: 0.45, delay },
+              y: {
+                duration: isWinner ? 5.6 : 6.4,
+                delay: delay + (isWinner ? 0.2 : 0.6),
+                repeat: Infinity,
+                ease: "easeInOut",
+              },
+            }
+      }
+      className={className}
+    >
+      <motion.button
+        type="button"
+        onClick={(e) => {
+          if (stopPropagation) e.stopPropagation();
+          onClick();
+        }}
+        title={title}
+        whileHover={reduced ? undefined : { y: -1.5, scale: 1.02 }}
+        whileTap={reduced ? undefined : { scale: 0.98 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
+        className={`group relative block w-full text-left focus:outline-none focus-visible:ring-1 ${
+          isWinner ? "focus-visible:ring-amber-400" : "focus-visible:ring-cyan-400"
+        }`}
+        style={{
+          filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.62))",
+        }}
+      >
+        {/* Subtle Crisp 1px Metallic Chamfered Border Shell */}
+        <div
+          className="relative p-px transition-all duration-300"
+          style={{
+            clipPath: outerClip,
+            background: isWinner
+              ? "linear-gradient(135deg, rgba(245,197,99,0.78) 0%, rgba(217,155,46,0.34) 48%, rgba(245,197,99,0.62) 100%)"
+              : "linear-gradient(135deg, rgba(165,243,252,0.72) 0%, rgba(34,211,238,0.34) 48%, rgba(148,163,184,0.6) 100%)",
+          }}
+        >
+          {/* Dark Translucent Glass Core */}
+          <div
+            className={`relative flex items-center gap-2 overflow-hidden bg-[#05090F]/86 px-2.5 py-1.5 backdrop-blur-md transition-shadow duration-300 ${
+              isWinner
+                ? "group-hover:shadow-[inset_0_0_14px_rgba(245,197,99,0.16)]"
+                : "group-hover:shadow-[inset_0_0_14px_rgba(34,211,238,0.16)]"
+            }`}
+            style={{
+              clipPath: innerClip,
+              boxShadow: isWinner
+                ? "inset 0 1px 0 rgba(245,197,99,0.2)"
+                : "inset 0 1px 0 rgba(165,243,252,0.18)",
+            }}
+          >
+            {/* Subtle top hairline glint */}
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 h-px"
+              style={{
+                background: isWinner
+                  ? "linear-gradient(90deg, rgba(245,197,99,0.65), transparent 65%)"
+                  : "linear-gradient(90deg, transparent 35%, rgba(103,232,249,0.6))",
+              }}
+            />
+
+            {/* Restrained metallic light sweep */}
+            {!reduced && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-y-0 -left-10 w-8 skew-x-[-22deg]"
+                style={{
+                  background:
+                    "linear-gradient(90deg, transparent, rgba(255,255,255,0.14), transparent)",
+                  animation: `hudSheenSweep ${isWinner ? 6.5 : 8}s ease-in-out ${
+                    isWinner ? "1.2s" : "3.4s"
+                  } infinite`,
+                }}
+              />
+            )}
+
+            {/* Compact Medallion Icon Ring */}
+            <div className="relative grid h-7 w-7 shrink-0 place-items-center">
+              <span
+                aria-hidden
+                className="absolute inset-0 rounded-full border border-dashed"
+                style={{
+                  borderColor: isWinner
+                    ? "rgba(245,197,99,0.52)"
+                    : "rgba(34,211,238,0.5)",
+                  animation: reduced
+                    ? "none"
+                    : `hudRingSpin ${isWinner ? 14 : 16}s linear infinite`,
+                }}
+              />
+              {isWinner ? <HoloTrophyIcon /> : <HoloMedalIcon />}
+            </div>
+
+            {/* Crisp White Number + Colored Accent + Readable Label */}
+            <div className="relative z-10 min-w-0 leading-none">
+              <div className="flex items-baseline gap-0.5">
+                <span className="font-display text-[17px] leading-none tracking-wide text-white">
+                  {count}
+                </span>
+                <span
+                  className="font-display text-[13px] leading-none"
+                  style={{ color: isWinner ? "#F5C563" : "#22D3EE" }}
+                >
+                  ×
+                </span>
+              </div>
+              <p className="mt-0.5 whitespace-nowrap font-condensed text-[8.5px] font-medium uppercase tracking-[0.13em] text-white/80">
+                {label}
+              </p>
+            </div>
+          </div>
+        </div>
+      </motion.button>
+    </motion.div>
+  );
+}
 
 type HeroProps = {
   onOpenResume?: () => void;
@@ -236,7 +459,7 @@ export default function Hero({ onOpenResume }: HeroProps) {
             <Magnetic>
               <a
                 href={profile.resume}
-                download="Aritra_Adak_Resume.pdf"
+                download="Aritra-Adak-Resume.pdf"
                 className="group flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-5 py-2.5 sm:py-3 text-xs sm:text-sm text-white/70 transition-colors hover:border-white/25 hover:text-white"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -291,51 +514,32 @@ export default function Hero({ onOpenResume }: HeroProps) {
               )}
             </div>
 
-            {/* Verified Floating Micro-Badge: Top Left — Hackathon Winner */}
-            <motion.button
-              type="button"
-              onClick={() => scrollToId("#honours")}
-              initial={shouldReduceMotion ? false : { opacity: 0, x: -16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.45, duration: 0.6 }}
-              className="hidden sm:flex items-center gap-2 absolute -left-10 md:-left-14 lg:-left-16 top-[38%] z-20 rounded-xl border border-ember-500/35 bg-[#0B1118]/92 px-3 py-2 text-left shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:-translate-y-0.5 hover:border-ember-500/70"
-              title="View Hackathon Wins"
-            >
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-ember-500/15 text-ember-500">
-                <Trophy className="h-3.5 w-3.5" />
-              </span>
-              <div className="leading-none">
-                <p className="font-display text-sm text-ember-500 tracking-wide">
-                  5×
-                </p>
-                <p className="mt-0.5 font-condensed text-[9px] uppercase tracking-[0.14em] text-white/60">
-                  Hackathon Winner
-                </p>
-              </div>
-            </motion.button>
+            {/* Scoped keyframes for Holographic Achievement HUD Badges */}
+            {!shouldReduceMotion && (
+              <style>{`
+                @keyframes hudRingSpin {
+                  from { transform: rotate(0deg); }
+                  to { transform: rotate(360deg); }
+                }
+                @keyframes hudSheenSweep {
+                  0%, 66% { transform: translateX(0) skewX(-22deg); opacity: 0; }
+                  76% { opacity: 1; }
+                  90%, 100% { transform: translateX(220px) skewX(-22deg); opacity: 0; }
+                }
+              `}</style>
+            )}
 
-            {/* Verified Floating Micro-Badge: Right Edge — Hackathon Finalist */}
-            <motion.button
-              type="button"
-              onClick={() => scrollToId("#timeline")}
-              initial={shouldReduceMotion ? false : { opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.55, duration: 0.6 }}
-              className="hidden sm:flex items-center gap-2 absolute -right-8 md:-right-10 lg:-right-12 top-[56%] z-20 rounded-xl border border-white/15 bg-[#0B1118]/92 px-3 py-2 text-left shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-transform hover:-translate-y-0.5 hover:border-ember-500/60"
+            {/* Right Edge Compact Achievement Badge (6× Hackathon Finalist) */}
+            <HudAchievementBadge
+              variant="finalist"
+              count="6"
+              label="Hackathon Finalist"
               title="View Hackathon Finalist Milestones"
-            >
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-white/[0.06] text-ember-400">
-                <Award className="h-3.5 w-3.5" />
-              </span>
-              <div className="leading-none">
-                <p className="font-display text-sm text-white tracking-wide">
-                  6×
-                </p>
-                <p className="mt-0.5 font-condensed text-[9px] uppercase tracking-[0.14em] text-white/60">
-                  Hackathon Finalist
-                </p>
-              </div>
-            </motion.button>
+              onClick={() => scrollToId("#timeline")}
+              reduced={Boolean(shouldReduceMotion)}
+              delay={0.52}
+              className="hidden sm:block absolute -right-3 md:-right-5 lg:-right-6 top-[56%] z-20"
+            />
 
             {/* Interactive 3D Portrait Card */}
             <motion.div
@@ -422,18 +626,32 @@ export default function Hero({ onOpenResume }: HeroProps) {
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-[#050A12] via-[#050A12]/15 to-transparent" />
 
-                  {/* Verified Link Chip */}
-                  <a
-                    href="https://www.linkedin.com/in/aritra-adak-941408395/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border border-ember-500/40 bg-[#050A12]/80 px-2 py-0.5 text-[9px] font-condensed uppercase tracking-wider text-ember-400 backdrop-blur-md transition-colors hover:border-ember-500 hover:text-white"
-                    title="Verified on LinkedIn"
-                  >
-                    <ShieldCheck className="h-2.5 w-2.5 text-ember-500" />
-                    <span>Verified</span>
-                  </a>
+                  {/* Top-Left Integrated Stack: VERIFIED + 5× Hackathon Winner */}
+                  <div className="absolute left-2.5 top-2.5 z-20 flex flex-col items-start gap-2">
+                    <a
+                      href="https://www.linkedin.com/in/aritra-adak-941408395/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 rounded-full border border-ember-500/40 bg-[#050A12]/80 px-2 py-0.5 text-[9px] font-condensed uppercase tracking-wider text-ember-400 backdrop-blur-md transition-colors hover:border-ember-500 hover:text-white"
+                      title="Verified on LinkedIn"
+                    >
+                      <ShieldCheck className="h-2.5 w-2.5 text-ember-500" />
+                      <span>Verified</span>
+                    </a>
+
+                    <HudAchievementBadge
+                      variant="winner"
+                      count="5"
+                      label="Hackathon Winner"
+                      title="View Hackathon Wins"
+                      onClick={() => scrollToId("#honours")}
+                      reduced={Boolean(shouldReduceMotion)}
+                      delay={0.42}
+                      stopPropagation
+                      className="hidden sm:block"
+                    />
+                  </div>
 
                   {/* Bottom Card Identity */}
                   <div className="absolute inset-x-2.5 bottom-2.5 flex items-end justify-between">
@@ -467,6 +685,30 @@ export default function Hero({ onOpenResume }: HeroProps) {
                 </motion.div>
               </motion.div>
             </motion.div>
+
+            {/* Mobile Responsive Holographic HUD Achievement Strip */}
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:hidden">
+              <HudAchievementBadge
+                variant="winner"
+                count="5"
+                label="Hackathon Winner"
+                title="View Hackathon Wins"
+                onClick={() => scrollToId("#honours")}
+                reduced={Boolean(shouldReduceMotion)}
+                delay={0.35}
+                className="w-full"
+              />
+              <HudAchievementBadge
+                variant="finalist"
+                count="6"
+                label="Hackathon Finalist"
+                title="View Hackathon Finalist Milestones"
+                onClick={() => scrollToId("#timeline")}
+                reduced={Boolean(shouldReduceMotion)}
+                delay={0.45}
+                className="w-full"
+              />
+            </div>
 
             <p className="pointer-events-none mt-4 text-center font-condensed text-[9.5px] sm:text-[10px] uppercase tracking-[0.26em] text-white/35">
               3D Holographic ID Card · Move cursor to tilt

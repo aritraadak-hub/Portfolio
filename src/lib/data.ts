@@ -17,7 +17,7 @@ export const profile = {
   email: "aritra1adak@gmail.com",
   phone: "+91 9091465621",
   location: "Haldia, West Bengal, India",
-  resume: asset("uploads/Sumit_Kumar_Bharti_Resume_Updated.pdf"),
+  resume: asset("uploads/Aritra-Adak-Resume.pdf"),
   social: [
     { name: "GitHub", href: "https://github.com/aritraadak-hub" },
     { name: "LinkedIn", href: "https://www.linkedin.com/in/aritra-adak-941408395/" },

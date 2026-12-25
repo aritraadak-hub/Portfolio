@@ -69,7 +69,7 @@ export default function ResumeModal({ isOpen, onClose }: ResumeModalProps) {
           <div className="flex items-center gap-2">
             <a
               href={profile.resume}
-              download="Aritra_Adak_Resume.pdf"
+              download="Aritra-Adak-Resume.pdf"
               className="btn-ember flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Download</span> PDF

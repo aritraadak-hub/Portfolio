@@ -39,7 +39,9 @@ function Stat({
 export default function About() {
   const ref = useRef<HTMLDivElement>(null);
   useFadeUp(ref);
-  const [liveStats, setLiveStats] = useState(defaultStats);
+  const [liveStats, setLiveStats] = useState(() =>
+    defaultStats.filter((item) => item.label !== "Cloud Badges")
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -94,9 +96,14 @@ export default function About() {
             ))}
           </div>
 
-          <div data-reveal className="mt-7 grid grid-cols-2 gap-2.5 sm:gap-3.5 sm:grid-cols-4">
-            {liveStats.map((s) => (
-              <Stat key={s.label} {...s} onMove={onMove} />
+          <div data-reveal className="mt-7 grid grid-cols-2 gap-2.5 sm:gap-3.5 sm:grid-cols-3">
+            {liveStats.map((s, idx) => (
+              <div
+                key={s.label}
+                className={idx === liveStats.length - 1 ? "col-span-2 sm:col-span-1" : ""}
+              >
+                <Stat {...s} onMove={onMove} />
+              </div>
             ))}
           </div>
         </div>
