@@ -1,0 +1,225 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   PREMIUM AI & DATA SCIENCE ENGINEER PORTFOLIO · ARITRA ADAK
+   ============================================================ */
+
+@layer base {
+  :root {
+    /* Dark cinematic backgrounds */
+    --background: 204 45% 4%;
+    --foreground: 40 20% 95%;
+
+    --card: 204 40% 6%;
+    --card-foreground: 40 20% 95%;
+
+    --popover: 204 40% 6%;
+    --popover-foreground: 40 20% 95%;
+
+    /* Premium Orange system */
+    --primary: 21 100% 52%;
+    --primary-foreground: 20 60% 8%;
+
+    --secondary: 204 20% 12%;
+    --secondary-foreground: 40 20% 95%;
+
+    --muted: 204 22% 10%;
+    --muted-foreground: 204 12% 64%;
+
+    --accent: 18 90% 48%;
+    --accent-foreground: 20 60% 8%;
+
+    --border: 204 14% 15%;
+    --input: 204 14% 15%;
+    --ring: 22 100% 52%;
+
+    --radius: 0.85rem;
+
+    --gradient-primary: linear-gradient(135deg, #FF6A00 0%, #FF8A00 58%, #C44A00 100%);
+    --gradient-ember: radial-gradient(circle at 50% 40%, rgba(255,106,0,0.2), rgba(196,74,0,0.05) 55%, transparent 72%);
+
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: auto;
+    background-color: #060c14;
+  }
+
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+  .lenis.lenis-smooth [data-lenis-prevent] {
+    overscroll-behavior: contain;
+  }
+  .lenis.lenis-stopped {
+    overflow: hidden;
+  }
+
+  body {
+    @apply bg-background text-foreground font-inter antialiased;
+    background-color: #060c14;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(255,106,0,0.3);
+    color: #fff;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #060c14;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255,106,0,0.4);
+    border-radius: 8px;
+    border: 2px solid #060c14;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255,106,0,0.7);
+  }
+}
+
+@layer components {
+  /* ---- Giant background typography ---- */
+  .giant-bg {
+    font-family: "Anton", "Oswald", sans-serif;
+    font-weight: 400;
+    font-size: clamp(4.5rem, 16vw, 15.5rem);
+    line-height: 0.9;
+    letter-spacing: -0.025em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.028);
+    user-select: none;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* ---- Technical Grid Overlay ---- */
+  .bg-tech-grid {
+    background-image: 
+      linear-gradient(to right, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+
+  /* ---- Editorial Dark Obsidian Surfaces ---- */
+  .glass {
+    background: rgba(11, 17, 24, 0.86);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.075);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  }
+
+  .glass-strong {
+    background: rgba(11, 17, 24, 0.92);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  }
+
+  .glass-editorial {
+    background: rgba(11, 17, 24, 0.9);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 106, 0, 0.22);
+    box-shadow: 0 28px 72px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  /* ---- Refined CTAs ---- */
+  .btn-ember {
+    position: relative;
+    isolation: isolate;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #FF6A00 0%, #FF8A00 62%, #C44A00 100%);
+    color: #0d0600;
+    font-weight: 600;
+    overflow: hidden;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1), filter 0.3s ease;
+    box-shadow: 0 0 24px rgba(255,106,0,0.22);
+  }
+  .btn-ember:hover {
+    box-shadow: 0 0 40px rgba(255,106,0,0.45), 0 10px 26px rgba(0,0,0,0.38);
+    transform: translateY(-2px);
+    filter: brightness(1.05);
+  }
+
+  /* ---- Film grain ---- */
+  .grain::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    pointer-events: none;
+    opacity: 0.028;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.45'/%3E%3C/svg%3E");
+  }
+
+  /* ---- Ambient gradient ---- */
+  .ambient {
+    background:
+      radial-gradient(50% 35% at 50% 0%, rgba(255,106,0,0.06), transparent 72%),
+      radial-gradient(40% 40% at 85% 55%, rgba(196,74,0,0.045), transparent 70%),
+      linear-gradient(180deg, #050a12 0%, #060c14 45%, #070d16 100%);
+  }
+
+  /* ---- Cursor glow ---- */
+  .cursor-glow {
+    position: fixed;
+    width: 440px;
+    height: 440px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 1;
+    background: radial-gradient(circle, rgba(255,106,0,0.085) 0%, rgba(255,106,0,0.015) 42%, transparent 70%);
+    transform: translate(-50%, -50%);
+    filter: blur(16px);
+    mix-blend-mode: screen;
+  }
+}
+
+@layer utilities {
+  .font-display { font-family: "Anton", "Oswald", sans-serif; }
+  .font-condensed { font-family: "Oswald", sans-serif; }
+  .text-h1 {
+    font-size: clamp(3.75rem, 8.8vw, 7rem);
+    letter-spacing: -0.015em;
+    line-height: 0.88;
+  }
+  .text-glow { text-shadow: 0 0 28px rgba(255,106,0,0.32); }
+
+  .perspective-1000 { perspective: 1000px; }
+  .preserve-3d { transform-style: preserve-3d; }
+  .backface-hidden { backface-visibility: hidden; }
+
+  .animate-pulse-subtle { animation: pulseSubtle 3s ease-in-out infinite; }
+  @keyframes pulseSubtle {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
