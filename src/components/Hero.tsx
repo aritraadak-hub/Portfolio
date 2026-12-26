@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { Github, Linkedin, Mail, Download, ArrowRight, Eye, ShieldCheck } from "lucide-react";
 import { SiGooglecloud } from "react-icons/si";
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform, useMotionTemplate, useReducedMotion } from "framer-motion";
@@ -10,6 +10,8 @@ const AiSphere3D = lazy(() => import("./3d/AiSphere3D"));
 
 const HOME_BG = `${import.meta.env.BASE_URL}uploads/homepage.webp`;
 const CARD_IMG = `${import.meta.env.BASE_URL}uploads/cardhomepage.webp`;
+const CARD_VIDEO = `${import.meta.env.BASE_URL}uploads/cardhomepagevideo.mp4`;
+const INTRO_SESSION_KEY = "aritra_hero_intro_played_v1";
 const ROLES = profile.roles;
 
 function Magnetic({ children }: { children: React.ReactNode }) {
@@ -100,6 +102,7 @@ interface HudAchievementBadgeProps {
   className?: string;
   delay?: number;
   stopPropagation?: boolean;
+  fromVideo?: boolean;
 }
 
 function HudAchievementBadge({
@@ -112,6 +115,7 @@ function HudAchievementBadge({
   className = "",
   delay = 0.45,
   stopPropagation = false,
+  fromVideo = false,
 }: HudAchievementBadgeProps) {
   const isWinner = variant === "winner";
   const outerClip =
@@ -121,12 +125,20 @@ function HudAchievementBadge({
 
   return (
     <motion.div
-      initial={reduced ? false : { opacity: 0, y: 8 }}
+      initial={
+        reduced
+          ? false
+          : fromVideo
+          ? { opacity: 0, scale: 0.88, x: isWinner ? -6 : 10, y: isWinner ? 8 : 0 }
+          : { opacity: 0, y: 8 }
+      }
       animate={
         reduced
-          ? { opacity: 1, y: 0 }
+          ? { opacity: 1, scale: 1, x: 0, y: 0 }
           : {
               opacity: 1,
+              scale: 1,
+              x: 0,
               y: isWinner ? [0, -2.5, 0] : [0, 2.5, 0],
             }
       }
@@ -134,10 +146,12 @@ function HudAchievementBadge({
         reduced
           ? { duration: 0.01 }
           : {
-              opacity: { duration: 0.45, delay },
+              opacity: { duration: fromVideo ? 0.5 : 0.45, delay, ease: [0.22, 1, 0.36, 1] },
+              scale: { duration: 0.52, delay, ease: [0.22, 1, 0.36, 1] },
+              x: { duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] },
               y: {
                 duration: isWinner ? 5.6 : 6.4,
-                delay: delay + (isWinner ? 0.2 : 0.6),
+                delay: delay + (isWinner ? 0.35 : 0.55),
                 repeat: Infinity,
                 ease: "easeInOut",
               },
@@ -159,7 +173,11 @@ function HudAchievementBadge({
           isWinner ? "focus-visible:ring-amber-400" : "focus-visible:ring-cyan-400"
         }`}
         style={{
-          filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.62))",
+          filter: fromVideo
+            ? isWinner
+              ? "drop-shadow(0 8px 18px rgba(0,0,0,0.62)) drop-shadow(0 0 12px rgba(255,106,0,0.28))"
+              : "drop-shadow(0 8px 18px rgba(0,0,0,0.62)) drop-shadow(0 0 12px rgba(34,211,238,0.26))"
+            : "drop-shadow(0 8px 18px rgba(0,0,0,0.62))",
         }}
       >
         {/* Subtle Crisp 1px Metallic Chamfered Border Shell */}
@@ -319,6 +337,120 @@ export default function Hero({ onOpenResume }: HeroProps) {
 
   const [pulse, setPulse] = useState(0);
   const onCardClick = () => setPulse((p) => p + 1);
+
+  /* Session-gated Hero Card Video Intro state machine */
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const introHandledRef = useRef(false);
+  const videoStartedRef = useRef(false);
+  const transitionTimerRef = useRef<number | null>(null);
+  const stallTimerRef = useRef<number | null>(null);
+  const safetyCapTimerRef = useRef<number | null>(null);
+
+  const [introPhase, setIntroPhase] = useState<"video" | "transitioning" | "complete">(() => {
+    if (typeof window === "undefined") return "complete";
+    try {
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+      const played = window.sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
+      return reduced || played ? "complete" : "video";
+    } catch {
+      return "complete";
+    }
+  });
+  const [revealedFromVideo, setRevealedFromVideo] = useState(false);
+
+  const markIntroPlayed = useCallback(() => {
+    try {
+      window.sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+    } catch {
+      // Ignore restricted sessionStorage errors
+    }
+  }, []);
+
+  const clearIntroTimers = useCallback(() => {
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+    if (stallTimerRef.current !== null) {
+      window.clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+    if (safetyCapTimerRef.current !== null) {
+      window.clearTimeout(safetyCapTimerRef.current);
+      safetyCapTimerRef.current = null;
+    }
+  }, []);
+
+  const fallbackToStatic = useCallback(() => {
+    if (introHandledRef.current) return;
+    introHandledRef.current = true;
+    clearIntroTimers();
+    markIntroPlayed();
+    setIntroPhase("complete");
+  }, [clearIntroTimers, markIntroPlayed]);
+
+  const startCrossfade = useCallback(() => {
+    if (introHandledRef.current) return;
+    introHandledRef.current = true;
+    clearIntroTimers();
+    markIntroPlayed();
+    setRevealedFromVideo(true);
+    setIntroPhase("transitioning");
+    transitionTimerRef.current = window.setTimeout(() => {
+      setIntroPhase("complete");
+      transitionTimerRef.current = null;
+    }, 850);
+  }, [clearIntroTimers, markIntroPlayed]);
+
+  useEffect(() => {
+    if (introPhase !== "video") return;
+    if (shouldReduceMotion) {
+      fallbackToStatic();
+      return;
+    }
+
+    const vid = videoRef.current;
+    if (!vid) {
+      fallbackToStatic();
+      return;
+    }
+
+    // Attempt muted inline autoplay; fall back gracefully if blocked
+    const playPromise = vid.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {
+        fallbackToStatic();
+      });
+    }
+
+    // If playback never starts within 2.5s (e.g., network stall / blocked autoplay), show static card
+    stallTimerRef.current = window.setTimeout(() => {
+      if (!videoStartedRef.current) {
+        fallbackToStatic();
+      }
+    }, 2500);
+
+    return () => {
+      clearIntroTimers();
+    };
+    // Only run on initial video mount phase
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleVideoPlaying = useCallback(() => {
+    videoStartedRef.current = true;
+    if (stallTimerRef.current !== null) {
+      window.clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+    if (safetyCapTimerRef.current === null) {
+      safetyCapTimerRef.current = window.setTimeout(() => {
+        startCrossfade();
+      }, 8500);
+    }
+  }, [startCrossfade]);
+
+  const badgesVisible = introPhase === "complete";
 
   const bgY = useMotionValue(0);
   useEffect(() => {
@@ -530,16 +662,19 @@ export default function Hero({ onOpenResume }: HeroProps) {
             )}
 
             {/* Right Edge Compact Achievement Badge (6× Hackathon Finalist) */}
-            <HudAchievementBadge
-              variant="finalist"
-              count="6"
-              label="Hackathon Finalist"
-              title="View Hackathon Finalist Milestones"
-              onClick={() => scrollToId("#timeline")}
-              reduced={Boolean(shouldReduceMotion)}
-              delay={0.52}
-              className="hidden sm:block absolute -right-3 md:-right-5 lg:-right-6 top-[56%] z-20"
-            />
+            {badgesVisible && (
+              <HudAchievementBadge
+                variant="finalist"
+                count="6"
+                label="Hackathon Finalist"
+                title="View Hackathon Finalist Milestones"
+                onClick={() => scrollToId("#timeline")}
+                reduced={Boolean(shouldReduceMotion)}
+                delay={revealedFromVideo ? 0.2 : 0.52}
+                fromVideo={revealedFromVideo}
+                className="hidden sm:block absolute -right-3 md:-right-5 lg:-right-6 top-[56%] z-20"
+              />
+            )}
 
             {/* Interactive 3D Portrait Card */}
             <motion.div
@@ -600,31 +735,75 @@ export default function Hero({ onOpenResume }: HeroProps) {
                   </span>
                 </div>
 
-                {/* Portrait Image */}
+                {/* Portrait Media Stage (Cinematic Intro Video → Seamless Static Image Crossfade) */}
                 <div className="relative aspect-[4/4.35] overflow-hidden rounded-[1.05rem] border border-white/10 bg-[#050A12]">
+                  {/* Permanent Final Static Portrait Image (zero black frames / layout shift) */}
                   {isDesktop ? (
                     <motion.img
                       src={CARD_IMG}
-                      alt="Aritra Adak — AI & Data Science Engineer"
+                      alt="Aritra Adak — AI & ML Developer"
                       loading="eager"
                       decoding="async"
                       // @ts-expect-error React 18 HTML attribute
                       fetchpriority="high"
-                      className="h-full w-full object-cover object-[30%_20%] saturate-[1.08] contrast-[1.05]"
+                      className="h-full w-full object-cover object-[50%_18%] saturate-[1.08] contrast-[1.05]"
                       style={{ scale: imgScale }}
                     />
                   ) : (
                     <img
                       src={CARD_IMG}
-                      alt="Aritra Adak — AI & Data Science Engineer"
+                      alt="Aritra Adak — AI & ML Developer"
                       loading="eager"
                       decoding="async"
                       // @ts-expect-error React 18 HTML attribute
                       fetchpriority="high"
-                      className="h-full w-full object-cover object-[30%_20%] saturate-[1.08]"
+                      className="h-full w-full object-cover object-[50%_18%] saturate-[1.08]"
                     />
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#050A12] via-[#050A12]/15 to-transparent" />
+
+                  {/* Session-Once Introductory Video Layer (perfectly matched framing & crossfade) */}
+                  {introPhase !== "complete" && (
+                    <motion.div
+                      initial={false}
+                      animate={{ opacity: introPhase === "transitioning" ? 0 : 1 }}
+                      transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                      className="pointer-events-none absolute inset-0 z-[5] overflow-hidden"
+                      aria-hidden="true"
+                    >
+                      <motion.video
+                        ref={videoRef}
+                        src={CARD_VIDEO}
+                        poster={CARD_IMG}
+                        autoPlay
+                        muted
+                        playsInline
+                        preload="auto"
+                        onPlaying={handleVideoPlaying}
+                        onEnded={startCrossfade}
+                        onError={fallbackToStatic}
+                        onAbort={fallbackToStatic}
+                        className="h-full w-full object-cover object-[50%_18%] saturate-[1.08] contrast-[1.05]"
+                        style={isDesktop ? { scale: imgScale } : undefined}
+                      />
+                    </motion.div>
+                  )}
+
+                  {/* Subtle Orange Light Sweep during Video → Photo Crossfade */}
+                  {introPhase === "transitioning" && !shouldReduceMotion && (
+                    <motion.div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 z-[12] overflow-hidden"
+                    >
+                      <motion.div
+                        className="h-full w-28 skew-x-[-20deg] bg-gradient-to-r from-transparent via-ember-400/30 to-transparent"
+                        initial={{ x: "-140%", opacity: 0 }}
+                        animate={{ x: "380%", opacity: [0, 0.9, 0.7, 0] }}
+                        transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                      />
+                    </motion.div>
+                  )}
+
+                  <div className="pointer-events-none absolute inset-0 z-[10] bg-gradient-to-t from-[#050A12] via-[#050A12]/15 to-transparent" />
 
                   {/* Top-Left Integrated Stack: VERIFIED + 5× Hackathon Winner */}
                   <div className="absolute left-2.5 top-2.5 z-20 flex flex-col items-start gap-2">
@@ -640,21 +819,24 @@ export default function Hero({ onOpenResume }: HeroProps) {
                       <span>Verified</span>
                     </a>
 
-                    <HudAchievementBadge
-                      variant="winner"
-                      count="5"
-                      label="Hackathon Winner"
-                      title="View Hackathon Wins"
-                      onClick={() => scrollToId("#honours")}
-                      reduced={Boolean(shouldReduceMotion)}
-                      delay={0.42}
-                      stopPropagation
-                      className="hidden sm:block"
-                    />
+                    {badgesVisible && (
+                      <HudAchievementBadge
+                        variant="winner"
+                        count="5"
+                        label="Hackathon Winner"
+                        title="View Hackathon Wins"
+                        onClick={() => scrollToId("#honours")}
+                        reduced={Boolean(shouldReduceMotion)}
+                        delay={revealedFromVideo ? 0 : 0.42}
+                        fromVideo={revealedFromVideo}
+                        stopPropagation
+                        className="hidden sm:block"
+                      />
+                    )}
                   </div>
 
                   {/* Bottom Card Identity */}
-                  <div className="absolute inset-x-2.5 bottom-2.5 flex items-end justify-between">
+                  <div className="absolute inset-x-2.5 bottom-2.5 z-20 flex items-end justify-between">
                     <div>
                       <p className="font-display text-sm sm:text-base uppercase leading-none tracking-wide text-white drop-shadow">
                         {profile.name}
@@ -686,28 +868,34 @@ export default function Hero({ onOpenResume }: HeroProps) {
               </motion.div>
             </motion.div>
 
-            {/* Mobile Responsive Holographic HUD Achievement Strip */}
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:hidden">
-              <HudAchievementBadge
-                variant="winner"
-                count="5"
-                label="Hackathon Winner"
-                title="View Hackathon Wins"
-                onClick={() => scrollToId("#honours")}
-                reduced={Boolean(shouldReduceMotion)}
-                delay={0.35}
-                className="w-full"
-              />
-              <HudAchievementBadge
-                variant="finalist"
-                count="6"
-                label="Hackathon Finalist"
-                title="View Hackathon Finalist Milestones"
-                onClick={() => scrollToId("#timeline")}
-                reduced={Boolean(shouldReduceMotion)}
-                delay={0.45}
-                className="w-full"
-              />
+            {/* Mobile Responsive Holographic HUD Achievement Strip (reserves space to prevent CLS) */}
+            <div className="mt-4 grid min-h-[46px] grid-cols-2 gap-2 sm:hidden">
+              {badgesVisible && (
+                <>
+                  <HudAchievementBadge
+                    variant="winner"
+                    count="5"
+                    label="Hackathon Winner"
+                    title="View Hackathon Wins"
+                    onClick={() => scrollToId("#honours")}
+                    reduced={Boolean(shouldReduceMotion)}
+                    delay={revealedFromVideo ? 0 : 0.35}
+                    fromVideo={revealedFromVideo}
+                    className="w-full"
+                  />
+                  <HudAchievementBadge
+                    variant="finalist"
+                    count="6"
+                    label="Hackathon Finalist"
+                    title="View Hackathon Finalist Milestones"
+                    onClick={() => scrollToId("#timeline")}
+                    reduced={Boolean(shouldReduceMotion)}
+                    delay={revealedFromVideo ? 0.2 : 0.45}
+                    fromVideo={revealedFromVideo}
+                    className="w-full"
+                  />
+                </>
+              )}
             </div>
 
             <p className="pointer-events-none mt-4 text-center font-condensed text-[9.5px] sm:text-[10px] uppercase tracking-[0.26em] text-white/35">
