@@ -592,7 +592,30 @@ export const projects: Project[] = [
     repository: "https://github.com/ayankrmondal2003-rgb/AeroAtlas-2.0",
     github: "https://github.com/ayankrmondal2003-rgb/AeroAtlas-2.0",
     demo: "https://aero-atlas.pages.dev",
-    galleryImages: [],
+    coverImage: "images/projects/aeroatlas-2-1.webp",
+    coverAlt: "AeroAtlas 2.0 solar system view showing explorable Mars and Moon orbits with live controls.",
+    galleryImages: [
+      {
+        src: "images/projects/aeroatlas-2-1.webp",
+        alt: "AeroAtlas 2.0 solar system view showing explorable Mars and Moon orbits with live controls.",
+      },
+      {
+        src: "images/projects/aeroatlas-2-2.webp",
+        alt: "Mars Jezero Crater Marswalk Zone showing terrain-aware EVA route, readiness gauge, and elevation profile.",
+      },
+      {
+        src: "images/projects/aeroatlas-2-3.webp",
+        alt: "First-person helmet view on Mars displaying live suit oxygen, metabolic power, and navigation HUD.",
+      },
+      {
+        src: "images/projects/aeroatlas-2-4.webp",
+        alt: "Lunar south pole orbital survey highlighting four explorable landing regions from NASA LRO data.",
+      },
+      {
+        src: "images/projects/aeroatlas-2-5.webp",
+        alt: "Moonwalk planner at Nobile Rim 1 showing the suggested EVA loop route, sun controls, and data layers.",
+      },
+    ],
     evidence: {
       summary: "Presented at the Anibotix Space Tech Summit & Business Pitch Challenge on 19 Dec 2026, where Team 4 LOOPS won. Features checked against the project README; the live demo runs on Cloudflare Pages.",
       sources: [
@@ -642,7 +665,30 @@ export const projects: Project[] = [
     repository: "https://github.com/ayankrmondal2003-rgb/Bookloop",
     github: "https://github.com/ayankrmondal2003-rgb/Bookloop",
     demo: "https://1ivlqtpu90.execute-api.ap-southeast-2.amazonaws.com/",
-    galleryImages: [],
+    coverImage: "images/projects/bookloop-1.webp",
+    coverAlt: "BookLoop campus textbook swap landing page showing live swap overview and featured textbook listing.",
+    galleryImages: [
+      {
+        src: "images/projects/bookloop-1.webp",
+        alt: "BookLoop campus textbook swap landing page showing live swap overview and featured textbook listing.",
+      },
+      {
+        src: "images/projects/bookloop-2.webp",
+        alt: "BookLoop light mode campus summary with subject mix chart, price histogram, and buyer/seller steps.",
+      },
+      {
+        src: "images/projects/bookloop-3.webp",
+        alt: "BookLoop dark mode Browse books catalog with All, For sale, Exchange, and Free filters.",
+      },
+      {
+        src: "images/projects/bookloop-4.webp",
+        alt: "BookLoop textbook detail modal showing Aerospace Structures sample listing and pickup action.",
+      },
+      {
+        src: "images/projects/bookloop-5.webp",
+        alt: "BookLoop mobile Request campus pickup dialog with meeting point, date, and IST time selector.",
+      },
+    ],
     evidence: {
       summary: "Built for AWS Winter Hacks. Listing-to-pickup, two-way chat and wishlist alerts were verified on the live AWS deployment; features checked against the project README.",
       sources: [
