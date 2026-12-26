@@ -11,7 +11,6 @@ const AiSphere3D = lazy(() => import("./3d/AiSphere3D"));
 const HOME_BG = `${import.meta.env.BASE_URL}uploads/homepage.webp`;
 const CARD_IMG = `${import.meta.env.BASE_URL}uploads/cardhomepage.webp`;
 const CARD_VIDEO = `${import.meta.env.BASE_URL}uploads/cardhomepagevideo.mp4`;
-const INTRO_SESSION_KEY = "aritra_hero_intro_played_v1";
 const ROLES = profile.roles;
 
 function Magnetic({ children }: { children: React.ReactNode }) {
@@ -338,7 +337,7 @@ export default function Hero({ onOpenResume }: HeroProps) {
   const [pulse, setPulse] = useState(0);
   const onCardClick = () => setPulse((p) => p + 1);
 
-  /* Session-gated Hero Card Video Intro state machine */
+  /* Per-page-load Hero Card Video Intro state machine (plays once per load/refresh) */
   const videoRef = useRef<HTMLVideoElement>(null);
   const introHandledRef = useRef(false);
   const videoStartedRef = useRef(false);
@@ -348,23 +347,10 @@ export default function Hero({ onOpenResume }: HeroProps) {
 
   const [introPhase, setIntroPhase] = useState<"video" | "transitioning" | "complete">(() => {
     if (typeof window === "undefined") return "complete";
-    try {
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-      const played = window.sessionStorage.getItem(INTRO_SESSION_KEY) === "1";
-      return reduced || played ? "complete" : "video";
-    } catch {
-      return "complete";
-    }
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    return reduced ? "complete" : "video";
   });
   const [revealedFromVideo, setRevealedFromVideo] = useState(false);
-
-  const markIntroPlayed = useCallback(() => {
-    try {
-      window.sessionStorage.setItem(INTRO_SESSION_KEY, "1");
-    } catch {
-      // Ignore restricted sessionStorage errors
-    }
-  }, []);
 
   const clearIntroTimers = useCallback(() => {
     if (transitionTimerRef.current !== null) {
@@ -385,22 +371,20 @@ export default function Hero({ onOpenResume }: HeroProps) {
     if (introHandledRef.current) return;
     introHandledRef.current = true;
     clearIntroTimers();
-    markIntroPlayed();
     setIntroPhase("complete");
-  }, [clearIntroTimers, markIntroPlayed]);
+  }, [clearIntroTimers]);
 
   const startCrossfade = useCallback(() => {
     if (introHandledRef.current) return;
     introHandledRef.current = true;
     clearIntroTimers();
-    markIntroPlayed();
     setRevealedFromVideo(true);
     setIntroPhase("transitioning");
     transitionTimerRef.current = window.setTimeout(() => {
       setIntroPhase("complete");
       transitionTimerRef.current = null;
     }, 850);
-  }, [clearIntroTimers, markIntroPlayed]);
+  }, [clearIntroTimers]);
 
   useEffect(() => {
     if (introPhase !== "video") return;
