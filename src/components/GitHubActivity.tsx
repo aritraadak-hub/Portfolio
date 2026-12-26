@@ -7,17 +7,22 @@ import {
   Clock,
   Code2,
   ExternalLink,
+  GitCommitHorizontal,
   GitFork,
+  GitPullRequest,
+  Radio,
   RefreshCw,
   Star,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
 const GITHUB_USERNAME = "aritraadak-hub";
 const GITHUB_PROFILE_URL = `https://github.com/${GITHUB_USERNAME}`;
-const CACHE_KEY = "gh_dashboard_aritraadak_v1";
-const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const CACHE_KEY = "gh_dashboard_aritraadak_v2";
+const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes (stays well under 60 req/hr unauth limit)
+const AUTO_REFRESH_MS = 10 * 60 * 1000; // Periodic refresh while tab is open & visible
 
 interface GitHubUser {
   login: string;
@@ -40,7 +45,26 @@ interface GitHubRepo {
   stargazers_count: number;
   forks_count: number;
   updated_at: string;
+  pushed_at?: string;
   fork: boolean;
+}
+
+interface GitHubEvent {
+  id: string;
+  type: string;
+  repo: { name: string };
+  created_at: string;
+  payload?: {
+    action?: string;
+    ref?: string | null;
+    ref_type?: string;
+    size?: number;
+    commits?: { sha: string; message: string }[];
+    pull_request?: { title?: string; number?: number };
+    issue?: { title?: string; number?: number };
+    member?: { login?: string };
+    release?: { tag_name?: string; name?: string };
+  };
 }
 
 interface ContributionDay {
@@ -57,6 +81,8 @@ interface ContributionPayload {
 interface DashboardCache {
   user: GitHubUser | null;
   repos: GitHubRepo[];
+  totalStars: number | null;
+  events: GitHubEvent[];
   contributions: ContributionPayload | null;
   syncedAt: number;
 }
@@ -168,10 +194,88 @@ function buildCalendarWeeks(days: ContributionDay[]) {
   return { weeks, monthLabels };
 }
 
+function describeGitHubEvent(ev: GitHubEvent): {
+  label: string;
+  detail: string;
+  kind: "commit" | "star" | "pr" | "member" | "repo";
+} {
+  const shortRepo = ev.repo.name.includes("/") ? ev.repo.name.split("/")[1] : ev.repo.name;
+  switch (ev.type) {
+    case "PushEvent": {
+      const commits = ev.payload?.commits ?? [];
+      const count = ev.payload?.size ?? commits.length;
+      const firstMsg = commits[0]?.message?.split("\n")[0];
+      return {
+        label: count > 1 ? `Pushed ${count} commits` : count === 1 ? "Pushed 1 commit" : "Pushed updates",
+        detail: firstMsg ? `${shortRepo} · ${firstMsg}` : shortRepo,
+        kind: "commit",
+      };
+    }
+    case "CreateEvent":
+      return {
+        label: `Created ${ev.payload?.ref_type || "repository"}`,
+        detail: ev.payload?.ref ? `${shortRepo} (${ev.payload.ref})` : shortRepo,
+        kind: "repo",
+      };
+    case "PullRequestEvent":
+      return {
+        label: `PR ${ev.payload?.action || "updated"}`,
+        detail: ev.payload?.pull_request?.title || shortRepo,
+        kind: "pr",
+      };
+    case "IssuesEvent":
+      return {
+        label: `Issue ${ev.payload?.action || "updated"}`,
+        detail: ev.payload?.issue?.title || shortRepo,
+        kind: "pr",
+      };
+    case "WatchEvent":
+      return {
+        label: "Starred repository",
+        detail: ev.repo.name,
+        kind: "star",
+      };
+    case "ForkEvent":
+      return {
+        label: "Forked repository",
+        detail: ev.repo.name,
+        kind: "repo",
+      };
+    case "PublicEvent":
+      return {
+        label: "Made repository public",
+        detail: shortRepo,
+        kind: "repo",
+      };
+    case "MemberEvent":
+      return {
+        label: ev.payload?.member?.login
+          ? `Added collaborator @${ev.payload.member.login}`
+          : "Updated collaborators",
+        detail: shortRepo,
+        kind: "member",
+      };
+    case "ReleaseEvent":
+      return {
+        label: `Released ${ev.payload?.release?.tag_name || "version"}`,
+        detail: ev.payload?.release?.name || shortRepo,
+        kind: "repo",
+      };
+    default:
+      return {
+        label: ev.type.replace(/Event$/, ""),
+        detail: shortRepo,
+        kind: "repo",
+      };
+  }
+}
+
 export default function GitHubActivity() {
   const prefersReduced = useReducedMotion() ?? false;
   const [user, setUser] = useState<GitHubUser | null>(null);
   const [repos, setRepos] = useState<GitHubRepo[]>([]);
+  const [totalStars, setTotalStars] = useState<number | null>(null);
+  const [events, setEvents] = useState<GitHubEvent[]>([]);
   const [contributions, setContributions] = useState<ContributionPayload | null>(null);
   const [selectedYear, setSelectedYear] = useState<string>("");
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
@@ -180,13 +284,15 @@ export default function GitHubActivity() {
   const [notice, setNotice] = useState<string | null>(null);
   const [hovered, setHovered] = useState<{ day: ContributionDay; x: number; y: number } | null>(null);
 
-  const fetchAll = useCallback(async (force = false) => {
+  const fetchAll = useCallback(async (force = false, signal?: AbortSignal) => {
     const cached = readCache();
     const isFresh = cached && Date.now() - cached.syncedAt < CACHE_TTL_MS;
 
     if (cached && !force) {
       setUser(cached.user);
       setRepos(cached.repos);
+      setTotalStars(typeof cached.totalStars === "number" ? cached.totalStars : null);
+      setEvents(Array.isArray(cached.events) ? cached.events : []);
       setContributions(cached.contributions);
       setSyncedAt(cached.syncedAt);
       if (cached.contributions?.total) {
@@ -204,18 +310,30 @@ export default function GitHubActivity() {
     else if (!cached) setLoading(true);
 
     try {
-      const [userRes, repoRes, contribRes] = await Promise.allSettled([
+      const [userRes, repoRes, eventsRes, contribRes] = await Promise.allSettled([
         fetch(`https://api.github.com/users/${GITHUB_USERNAME}`, {
           headers: { Accept: "application/vnd.github+json" },
+          signal,
         }),
-        fetch(`https://api.github.com/users/${GITHUB_USERNAME}/repos?sort=updated&per_page=8`, {
+        fetch(`https://api.github.com/users/${GITHUB_USERNAME}/repos?sort=pushed&per_page=100`, {
           headers: { Accept: "application/vnd.github+json" },
+          signal,
         }),
-        fetch(`https://github-contributions-api.jogruber.de/v4/${GITHUB_USERNAME}`),
+        fetch(`https://api.github.com/users/${GITHUB_USERNAME}/events/public?per_page=15`, {
+          headers: { Accept: "application/vnd.github+json" },
+          signal,
+        }),
+        fetch(`https://github-contributions-api.jogruber.de/v4/${GITHUB_USERNAME}`, {
+          signal,
+        }),
       ]);
+
+      if (signal?.aborted) return;
 
       let nextUser = cached?.user ?? null;
       let nextRepos = cached?.repos ?? [];
+      let nextTotalStars = typeof cached?.totalStars === "number" ? cached.totalStars : null;
+      let nextEvents = Array.isArray(cached?.events) ? cached.events : [];
       let nextContrib = cached?.contributions ?? null;
       let rateLimited = false;
       let anyUpdated = false;
@@ -234,13 +352,33 @@ export default function GitHubActivity() {
           rateLimited = true;
         } else if (repoRes.value.ok) {
           const raw = (await repoRes.value.json()) as GitHubRepo[];
-          nextRepos = Array.isArray(raw)
-            ? raw
-                .slice()
-                .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-                .slice(0, 8)
-            : [];
-          anyUpdated = true;
+          if (Array.isArray(raw)) {
+            nextTotalStars = raw.reduce(
+              (sum, repo) => sum + (typeof repo.stargazers_count === "number" ? repo.stargazers_count : 0),
+              0
+            );
+            nextRepos = raw
+              .slice()
+              .sort((a, b) => {
+                const ta = new Date(a.pushed_at || a.updated_at).getTime();
+                const tb = new Date(b.pushed_at || b.updated_at).getTime();
+                return tb - ta;
+              })
+              .slice(0, 8);
+            anyUpdated = true;
+          }
+        }
+      }
+
+      if (eventsRes.status === "fulfilled") {
+        if (eventsRes.value.status === 403 || eventsRes.value.status === 429) {
+          rateLimited = true;
+        } else if (eventsRes.value.ok) {
+          const rawEvents = (await eventsRes.value.json()) as GitHubEvent[];
+          if (Array.isArray(rawEvents)) {
+            nextEvents = rawEvents.slice(0, 6);
+            anyUpdated = true;
+          }
         }
       }
 
@@ -249,8 +387,12 @@ export default function GitHubActivity() {
         anyUpdated = true;
       }
 
+      if (signal?.aborted) return;
+
       setUser(nextUser);
       setRepos(nextRepos);
+      setTotalStars(nextTotalStars);
+      setEvents(nextEvents);
       setContributions(nextContrib);
 
       if (nextContrib?.total) {
@@ -261,7 +403,14 @@ export default function GitHubActivity() {
       if (anyUpdated) {
         const now = Date.now();
         setSyncedAt(now);
-        writeCache({ user: nextUser, repos: nextRepos, contributions: nextContrib, syncedAt: now });
+        writeCache({
+          user: nextUser,
+          repos: nextRepos,
+          totalStars: nextTotalStars,
+          events: nextEvents,
+          contributions: nextContrib,
+          syncedAt: now,
+        });
         setNotice(rateLimited ? "GitHub API rate limit reached — showing available cached data." : null);
       } else if (rateLimited) {
         setNotice("GitHub public API rate limit reached. Please retry in a few minutes.");
@@ -269,19 +418,43 @@ export default function GitHubActivity() {
         setNotice("Live GitHub data is temporarily unavailable. Check back shortly.");
       }
     } catch {
+      if (signal?.aborted) return;
       setNotice(
         cached
           ? "Network error — displaying last cached snapshot."
           : "Unable to reach GitHub right now."
       );
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    fetchAll(false);
+    const controller = new AbortController();
+    fetchAll(false, controller.signal);
+
+    // Periodic live refresh while tab is open and visible (respects cache TTL & rate limits)
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchAll(false, controller.signal);
+      }
+    }, AUTO_REFRESH_MS);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchAll(false, controller.signal);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [fetchAll]);
 
   const availableYears = useMemo(() => {
@@ -419,14 +592,14 @@ export default function GitHubActivity() {
             )}
 
             {/* Real Public Stats */}
-            <div className="mt-5 grid grid-cols-3 gap-2">
+            <div className="mt-5 grid grid-cols-2 gap-2">
               <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3 text-center">
                 <Code2 className="mx-auto h-3.5 w-3.5 text-ember-400" />
                 <div className="mt-1.5 font-display text-xl text-white">
                   {loading ? "…" : user ? user.public_repos : "—"}
                 </div>
                 <div className="font-mono text-[9px] uppercase tracking-wider text-white/45">
-                  Repos
+                  Public Repos
                 </div>
               </div>
 
@@ -440,13 +613,23 @@ export default function GitHubActivity() {
                 </div>
               </div>
 
+              <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3 text-center">
+                <Star className="mx-auto h-3.5 w-3.5 text-amber-400" />
+                <div className="mt-1.5 font-display text-xl text-white">
+                  {loading ? "…" : typeof totalStars === "number" ? totalStars : "—"}
+                </div>
+                <div className="font-mono text-[9px] uppercase tracking-wider text-white/45">
+                  Total Stars
+                </div>
+              </div>
+
               <div className="rounded-xl border border-ember-500/20 bg-ember-500/[0.05] p-3 text-center">
-                <Star className="mx-auto h-3.5 w-3.5 text-ember-400" />
+                <GitCommitHorizontal className="mx-auto h-3.5 w-3.5 text-ember-400" />
                 <div className="mt-1.5 font-display text-xl text-ember-400">
                   {loading ? "…" : typeof yearTotal === "number" ? yearTotal : "—"}
                 </div>
                 <div className="font-mono text-[9px] uppercase tracking-wider text-white/50">
-                  {activeYear}
+                  {activeYear} Contribs
                 </div>
               </div>
             </div>
@@ -500,7 +683,9 @@ export default function GitHubActivity() {
               </h3>
               <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-white/45">
                 <Clock className="h-3 w-3 text-ember-400/80" />
-                {syncedLabel ? `Last synced ${syncedLabel}` : "Public GitHub activity"}
+                {syncedLabel
+                  ? `Last synced ${syncedLabel} · Auto-refreshes every 10m`
+                  : "Public GitHub activity"}
               </p>
             </div>
 
@@ -716,7 +901,7 @@ export default function GitHubActivity() {
                       </span>
                     </div>
                     <span className="text-[9.5px] text-white/40">
-                      {formatRelativeTime(repo.updated_at)}
+                      {formatRelativeTime(repo.pushed_at || repo.updated_at)}
                     </span>
                   </div>
                 </motion.a>
@@ -725,6 +910,55 @@ export default function GitHubActivity() {
           </div>
         )}
       </div>
+
+      {/* Recent Public Activity (commits, pushes, stars, PRs, repo events) */}
+      {!loading && events.length > 0 && (
+        <div className="mt-8">
+          <div className="mb-3 flex items-center gap-2">
+            <Radio className="h-3.5 w-3.5 text-ember-400" aria-hidden />
+            <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/60">
+              Recent Public Activity
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {events.map((ev) => {
+              const info = describeGitHubEvent(ev);
+              const repoUrl = `https://github.com/${ev.repo.name}`;
+              return (
+                <a
+                  key={ev.id}
+                  href={repoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-start gap-3 rounded-xl border border-white/[0.07] bg-[#0B1118]/88 px-3.5 py-2.5 transition-colors hover:border-ember-500/40"
+                >
+                  <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-ember-400">
+                    {info.kind === "commit" && <GitCommitHorizontal className="h-3.5 w-3.5" />}
+                    {info.kind === "star" && <Star className="h-3.5 w-3.5 text-amber-400" />}
+                    {info.kind === "pr" && <GitPullRequest className="h-3.5 w-3.5" />}
+                    {info.kind === "member" && <UserPlus className="h-3.5 w-3.5" />}
+                    {info.kind === "repo" && <Code2 className="h-3.5 w-3.5" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-[11px] font-medium text-white/90 group-hover:text-ember-300">
+                        {info.label}
+                      </span>
+                      <span className="shrink-0 font-mono text-[9.5px] text-white/40">
+                        {formatRelativeTime(ev.created_at)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-white/50">
+                      {info.detail}
+                    </p>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </Section>
   );
 }
