@@ -2,47 +2,33 @@ import { useState, useRef, useEffect } from "react";
 import { Bot, X, Send, Sparkles, User, ArrowRight, RotateCcw, FileText, ExternalLink } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { scrollToId } from "@/hooks/use-lenis";
-import { profile, asset, stats, achievements, leetcode, githubStats } from "@/lib/data";
+import {
+  profile,
+  interests,
+  skillTrees,
+  projects,
+  education,
+} from "@/lib/data";
+import type { Project } from "@/lib/data";
+import {
+  ARCADE_PROFILE,
+  ARCADE_GAMES,
+  CLOUD_SKILL_BADGES,
+} from "@/lib/googleArcadeData";
+import { TIMEMACHINE_MILESTONES } from "@/lib/achievementHonorsData";
+import { CERTIFICATIONS, CERTIFICATION_CATEGORIES } from "@/lib/certificatesData";
 
-type LiveMetrics = {
-  cloudBadges: number;
-  arcadePoints: number;
-  leaguePosition: number;
-  totalCertificates: number;
-  leetcodeSolved: number;
-  leetcodeEasy: number;
-  leetcodeMedium: number;
-  leetcodeHard: number;
-  contestRating: number | null;
-  contestRatingPrivate: number | null;
-  githubRepos: number;
-  githubContributions: number;
-};
-
-const DEFAULT_LIVE_METRICS: LiveMetrics = {
-  cloudBadges: stats.find((s) => s.label === "Cloud Badges")?.value ?? 198,
-  arcadePoints: achievements.find((a) => a.label === "Arcade Points")?.value ?? 53995,
-  leaguePosition: achievements.find((a) => a.label === "Diamond League Rank")?.value ?? 18,
-  totalCertificates: stats.find((s) => s.label === "Certificates")?.value ?? 56,
-  leetcodeSolved: leetcode.find((l) => l.label === "Problems Solved")?.value ?? 405,
-  leetcodeEasy: 109,
-  leetcodeMedium: 218,
-  leetcodeHard: leetcode.find((l) => l.label === "Hard Solved")?.value ?? 78,
-  contestRating: null,
-  contestRatingPrivate: 1460,
-  githubRepos: githubStats.find((g) => g.label === "Public Repos")?.value ?? 14,
-  githubContributions: githubStats.find((g) => g.label === "Contributions")?.value ?? 120,
+type MessageAction = {
+  label: string;
+  href?: string;
+  type?: "scroll" | "resume" | "external";
 };
 
 type Message = {
   id: string;
   sender: "user" | "ai";
   text: string;
-  action?: {
-    label: string;
-    href?: string;
-    type?: "scroll" | "resume" | "external";
-  };
+  action?: MessageAction;
 };
 
 type AskSumitAIProps = {
@@ -50,144 +36,171 @@ type AskSumitAIProps = {
 };
 
 const SUGGESTIONS = [
-  "What is Aritra's RAG system (GyanVerse)?",
-  "Tell me about his FlyRank ML Internship",
-  "Google Cloud Diamond League rank?",
-  "What is Emotion Reader (BeyondWord)?",
-  "RailSaarthi & SIH 2026 hackathon?",
-  "View / Download his Resume",
-  "How can I contact or hire Aritra?",
+  "Who is Aritra Adak?",
+  "Which projects has he built?",
+  "What hackathons has he won?",
+  "What are Aritra's strongest skills?",
+  "What certifications does he have?",
+  "What is his educational background?",
+  "Google Arcade Gold League stats?",
+  "How can I contact or hire him?",
 ];
 
-type KnowledgeEntry = {
-  keywords: string[];
-  answer: string;
-  action?: {
-    label: string;
-    href?: string;
-    type?: "scroll" | "resume" | "external";
-  };
+/* Derived strictly from live imported portfolio data (single source of truth) */
+const WINNER_PROJECTS = projects.filter((p) => p.areas.includes("award"));
+const DEPLOYED_PROJECTS = projects.filter((p) => p.status === "deployed");
+const WINNER_CERTIFICATES = CERTIFICATIONS.filter((c) => c.category === "Hackathon Winner");
+const UNIQUE_ISSUERS = Array.from(new Set(CERTIFICATIONS.map((c) => c.issuer)));
+
+const WINS_MILESTONE = TIMEMACHINE_MILESTONES.find((m) => m.id === "m-2026-wins");
+const FINALIST_MILESTONE = TIMEMACHINE_MILESTONES.find((m) => m.id === "m-2026-finalist");
+const NATIONAL_MILESTONE = TIMEMACHINE_MILESTONES.find((m) => m.id === "m-2026-hack");
+
+const HONOURS_SUMMARY = [
+  "Space Robotics & Microwave Technology Summit & Business Pitch Competition — 19 Dec 2026",
+  "NASA Space Apps Challenge — Dec 2026",
+  "Bug Busters : Code Kolkata — 30 Nov 2026",
+];
+
+const TEAM_4_LOOPS = {
+  name: "Team 4 LOOPS",
+  members: "Aritra Pal (Presentation & Showcase Lead), Ayan Kumar Mondal (Lead Developer), Arpan Biswas (Team Lead & Developer), and Aritra Adak (Innovation & Solution Lead)",
+  aritraRole: "Innovation & Solution Lead — focuses on idea generation, technical decisions, solution design, and hands-on development.",
 };
+
+const OUT_OF_SCOPE_LEGACY_TERMS = [
+  "flyrank",
+  "gyanverse",
+  "beyondword",
+  "emotion reader",
+  "railsaarthi",
+  "sih26028",
+  "nextgrade",
+  "airline delay",
+  "flight delay",
+  "karigarsetu",
+  "exam proctoring",
+  "srmu",
+  "ramswaroop",
+  "lucknow",
+  "aliganj",
+  "binnaguri",
+  "kendriya vidyalaya",
+  "army public school",
+  "leetcode",
+  "diamond league",
+  "gdg lucknow",
+  "anthropic",
+  "ibm",
+  "deloitte",
+  "tata",
+  "tcs",
+  "hackarena",
+  "meghdrishti",
+  "vicodathon",
+  "sumit",
+  "bharti",
+  "parkinson",
+];
 
 const matchesKeyword = (cleanText: string, kw: string): boolean => {
   const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`, "i").test(cleanText);
 };
 
-const KNOWLEDGE_BASE: KnowledgeEntry[] = [
-  // 1. GyanVerse RAG
-  {
-    keywords: ["rag", "gyanverse", "sentence transformer", "faiss", "chromadb", "vector", "capstone", "final year", "qna"],
-    answer:
-      "**GyanVerse AI** is Aritra's final-year capstone project — an end-to-end Retrieval-Augmented Generation (RAG) educational QnA assistant built in a 3-member team under faculty guidance. It indexes course PDFs and lecture notes using Sentence Transformers with FAISS/ChromaDB vector stores and generates context-grounded answers through a Streamlit UI.",
-    action: { label: "View GyanVerse Case Study", href: "#projects", type: "scroll" },
-  },
-  // 2. FlyRank AI Internship
-  {
-    keywords: ["flyrank", "internship", "ranking", "p@50", "precision@50", "contract", "huggingface", "work experience", "lora", "rlhf"],
-    answer:
-      "Aritra completed the **Machine Learning Engineering Internship at FlyRank AI** (July 1 – December 1, 2026), qualifying in both **Machine Learning** and **AI Fluency** tracks with **36 completed practical assignments**, **2 accepted capstones**, and **20 verified Anthropic Academy courses** (including recommendation letter and completion certificates on file). He built content-opportunity scoring models evaluated against **Precision@50** and reproducible HuggingFace data contracts.",
-    action: { label: "View FlyRank Project Details", href: "#projects", type: "scroll" },
-  },
-  // 3. Emotion Reader (BeyondWord)
-  {
-    keywords: ["emotion", "reader", "beyondword", "sentiment", "pytorch", "transformers", "fastapi"],
-    answer:
-      "**BeyondWord (Emotion Reader)** is a PyTorch transformer emotion & sentiment recognition system served through an async FastAPI backend with a React frontend on Vercel. It classifies text across **8 discrete emotion classes** with calibrated probability distributions and confidence scoring.",
-    action: { label: "Explore BeyondWord Project", href: "#projects", type: "scroll" },
-  },
-  // 4. RailSaarthi SIH
-  {
-    keywords: ["railsaarthi", "rail", "train", "eta", "smart india hackathon", "sih", "garuda", "sih26028", "railways"],
-    answer:
-      "**RailSaarthi** is an AI-powered Train ETA Prediction & Control-Room Platform built for Smart India Hackathon 2026 (Team Garuda X, SIH26028, Ministry of Railways). Aritra designed the multi-factor ETA prediction engine, delay root-cause classifier, and connecting-train miss-risk analyzer using Python and Scikit-learn.",
-    action: { label: "View RailSaarthi Details", href: "#projects", type: "scroll" },
-  },
-  // 5. Google Cloud Arcade & Badges
-  {
-    keywords: ["arcade", "cloud", "badge", "diamond", "rank", "streak", "points", "gcp", "vertex", "bigquery", "google journey"],
-    answer:
-      "Aritra stands in the **Diamond League (Position #18)** with a **12-day streak** on Google Cloud Skills Boost (December 2026 snapshot; streak/league rank verified November 2026), having earned **198 skill badges** and **53,995 points**, plus **882 lessons, 368 labs, 301 checks, 171 courses, 33 games, and 9 learning paths** (private dashboard verified Dec 18, 2026). He also holds a Google Developer Program Premium membership.",
-    action: { label: "Explore Google Developer Journey", href: "#google-journey", type: "scroll" },
-  },
-  // 6. Student Performance / NextGrade
-  {
-    keywords: ["student", "record", "intelligence", "nextgrade", "analytics", "academic performance", "dropout"],
-    answer:
-      "**Student Performance Prediction (NextGrade)** is an end-to-end ML platform deployed at nextgrade.netlify.app. Analyzing 1,200 student records with 15+ features, Aritra compared Linear Regression, Random Forest, and Gradient Boosting (achieving **R² = 0.85** and 5-fold CV R² = 0.83), served via a Flask REST API with Chart.js radar charts.",
-    action: { label: "Inspect NextGrade System", href: "#projects", type: "scroll" },
-  },
-  // 7. Airline Delay Prediction
-  {
-    keywords: ["airline", "flight", "delay", "prediction", "regression", "roc-auc", "aviation", "classification"],
-    answer:
-      "Aritra developed the **Airline Delay Prediction** pipeline on a 124K-row imbalanced flight dataset (34.4% delayed). He benchmarked Logistic Regression, Decision Trees, and Random Forest using F1-score and ROC-AUC, with Random Forest achieving **ROC-AUC 0.70 (validation) / 0.67 (holdout)** using departure-hour feature engineering.",
-    action: { label: "Explore Flight Delay Model", href: "#projects", type: "scroll" },
-  },
-  // 8. KarigarSetu / Hackathons
-  {
-    keywords: ["karigarsetu", "artisan", "ledger", "viveka", "techfest", "hackathon", "codevengers", "top 10"],
-    answer:
-      "**KarigarSetu — The Artisan's Ledger** earned a **Top 10 finish** at VIVEKA: The Intelligence 5.0 (Techfest 2k26). Developed with Team CodeVengers, it connects Chikankari artisans of Lucknow directly with buyers, featuring transparent pricing and digital authenticity verification.",
-    action: { label: "View Hackathons & Awards", href: "#about", type: "scroll" },
-  },
-  // 9. Research Paper & Computer Vision
-  {
-    keywords: ["research", "paper", "proctoring", "exam", "vision", "cv", "publication", "anamika", "academic integrity"],
-    answer:
-      "Aritra co-authored an **AI-Based Exam Proctoring System** research paper under the faculty supervision of Mrs. Anamika Sharma (SRMU), researching machine learning and computer vision algorithms for automated, scalable academic-integrity monitoring.",
-    action: { label: "Review Research Case Study", href: "#projects", type: "scroll" },
-  },
-  // 10. Core Skills & Tech Stack
-  {
-    keywords: ["skills", "python", "scikit-learn", "pandas", "ml", "machine learning", "technologies", "tech stack", "languages", "numpy", "sql", "tools", "pytorch"],
-    answer:
-      "Aritra's primary stack includes:\n• **Languages**: Python (93% - Advanced), Java (76%), SQL / MySQL (82%)\n• **Machine & Deep Learning**: Scikit-learn (88%), PyTorch, Transformers, Ranking Models, Gradient Boosting\n• **GenAI & RAG**: Sentence Transformers, FAISS, ChromaDB, GPT-4o-mini, Prompt Engineering\n• **Data & Tools**: Pandas (90%), NumPy (88%), Matplotlib, Streamlit, FastAPI, Flask, Git",
-    action: { label: "Explore Interactive Skill Galaxy", href: "#skills", type: "scroll" },
-  },
-  // 11. Certifications
-  {
-    keywords: ["certificate", "certification", "credential", "google data analytics", "coursera", "nptel", "ibm", "anthropic", "deloitte", "tata"],
-    answer:
-      "Aritra's **Certification Vault catalogs 56 verified credentials across courses, specializations, internship certificates, and industry job simulations** (with official Coursera, IBM Skills Network, FlyRank.ai, and NPTEL verified records, and all completion documentation on file):\n• **FlyRank.ai**: 5 verified ML & AI Fluency internship completion documents, recommendation letter, evaluation & progress ledger\n• **Google**: 5 verified Coursera course certificates including Google Advanced Data Analytics Capstone (100%), Foundations of Data Science, The Power of Statistics, and Data Storytelling\n• **Anthropic**: 20 Claude & Model Context Protocol (MCP) course completion certificates\n• **IBM**: 12 AI Analyst, Generative AI & Data Science credentials\n• **Microsoft / Coursera**: Azure ML Studio pipelines & Foundations of AI\n• **NPTEL / IIT Roorkee**: Data Analytics with Python (Elite Certificate)\n• **Tata, TCS & Deloitte**: Practical job simulations & GenAI essentials\n*(Note: Google Cloud achievements like Diamond League #18 and 198 skill badges are tracked separately in the Google Developer Journey dashboard).*",
-    action: { label: "View Certification Vault", href: "#certificates", type: "scroll" },
-  },
-  // 12. Education & Academic Marks
-  {
-    keywords: ["education", "srmu", "gpa", "cgpa", "sgpa", "degree", "b.tech", "college", "university", "school", "kendriya vidyalaya", "army school", "12th", "10th", "binaguri"],
-    answer:
-      "Aritra's verified academic track record:\n• **B.Tech in CSE (AI & Data Science)**: Shri Ramswaroop Memorial University (SRMU, 2023–2027) — **CGPA 7.98 / 10 (SGPA 8.26 in Sem VI)**\n• **Senior Secondary (CBSE XII, PCM)**: PM SHRI Kendriya Vidyalaya, Aliganj, Lucknow (2022–2023) — **87.4%**\n• **Secondary (CBSE X)**: Army Public School, Binnaguri, West Bengal (2020–2021) — **75.4%**",
-    action: { label: "View Education Details", href: "#education", type: "scroll" },
-  },
-  // 13. LeetCode & Competitive Programming
-  {
-    keywords: ["leetcode", "coding", "dsa", "algorithms", "problem solving", "rating", "contest"],
-    answer:
-      "Aritra is an active problem solver on **LeetCode** (@sumit2003dev):\n• **405 Problems Solved**: 109 Easy, 218 Medium, 78 Hard (88.85% acceptance, rank #332,009)\n• **Contest Rating**: 1,460 (2 contests attended; visible in private dashboard until 6 contests)\n• **Languages**: Python (268), Java (103), MySQL (24)\n• **Consistency**: 160 active days, 72-day max streak, 6 badges including **100 Days Badge 2026**.",
-    action: { label: "Visit LeetCode Profile", href: profile.leetcode, type: "external" },
-  },
-  // 14. Resume / CV
-  {
-    keywords: ["resume", "cv", "download resume", "view resume", "profile document", "pdf"],
-    answer:
-      "Aritra's verified resume is available for preview right inside this portfolio or as a direct PDF download. It highlights his FlyRank ML internship, GyanVerse RAG capstone, BeyondWord, 198 Google Cloud badges, and technical proficiencies.",
-    action: { label: "Open Resume Preview", type: "resume" },
-  },
-  // 15. Contact & Hiring
-  {
-    keywords: ["contact", "email", "hire", "phone", "linkedin", "github", "reach", "opportunity", "freelance", "interview"],
-    answer:
-      "Aritra is actively interviewing for Data Scientist, AI Engineer, and Machine Learning roles (Full-Time / Internships / Remote / Relocation):\n• **Email**: aritra1adak@gmail.com\n• **Phone**: +91 8810845474\n• **Location**: Lucknow, Uttar Pradesh, India",
-    action: { label: "Go to Contact Form", href: "#contact", type: "scroll" },
-  },
-  // 16. Community & Memberships
-  {
-    keywords: ["gdg", "community", "google developer group", "developer program", "membership", "lucknow", "g.dev", "builder hub", "developer profile"],
-    answer:
-      "Aritra is a community member of **Google Developer Group (GDG) Lucknow** and holds a **Google Developer Program premium tier membership** (view profile at https://g.dev/sumit2003dev), connecting with fellow developers across Uttar Pradesh.",
-    action: { label: "View Google Dev Profile", href: profile.googleDev, type: "external" },
-  },
-];
+const normalizeText = (raw: string): string =>
+  raw
+    .toLowerCase()
+    .replace(/[?!.,;:'"’“”()[\]{}]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+function findProjectInQuery(clean: string): Project | null {
+  // Sort longest title first so "aeroatlas 2.0" matches before "aeroatlas"
+  const ordered = [...projects].sort((a, b) => b.title.length - a.title.length);
+  for (const proj of ordered) {
+    const t = normalizeText(proj.title);
+    const slug = normalizeText(proj.slug.replace(/-/g, " "));
+    if (clean.includes(t) || (slug.length >= 4 && clean.includes(slug))) {
+      return proj;
+    }
+    if (t === "aeroatlas 2 0" && (clean.includes("aeroatlas 2") || clean.includes("aero atlas 2"))) {
+      return proj;
+    }
+    if (t === "aeroatlas" && clean.includes("aero atlas") && !clean.includes("2")) {
+      return proj;
+    }
+    if (t === "type e" && (clean.includes("type.e") || matchesKeyword(clean, "typee"))) {
+      return proj;
+    }
+  }
+  return null;
+}
+
+function formatProjectReply(proj: Project): { text: string; action: MessageAction } {
+  const techList = proj.technologies.join(", ");
+  const lines = [
+    `**${proj.title}** — *${proj.category}*`,
+    `• **Status**: ${proj.statusLabel}`,
+    `• **Overview**: ${proj.blurb}`,
+    `• **Tech Stack**: ${techList}`,
+  ];
+  if (proj.demo) lines.push(`• **Live Demo**: ${proj.demo}`);
+  if (proj.repository) lines.push(`• **GitHub**: ${proj.repository}`);
+
+  return {
+    text: lines.join("\n"),
+    action: proj.demo
+      ? { label: `Open ${proj.title} Demo`, href: proj.demo, type: "external" }
+      : { label: "Explore Selected Work", href: "#projects", type: "scroll" },
+  };
+}
+
+/**
+ * Generates compact, grounded context from live portfolio modules for an optional
+ * server-side AI proxy endpoint (keeps all API keys off client browsers).
+ */
+function buildGroundedSystemContext(): string {
+  const eduText = education
+    .map(
+      (e) =>
+        `- ${e.degree} ${e.major} ${e.specialization} at ${e.institution}, ${e.location} (${e.duration}, ${e.status}). ${e.label}: ${e.courses.join(", ")}.`
+    )
+    .join("\n");
+
+  const skillsText = skillTrees
+    .map((g) => `- ${g.category}: ${g.items.map((i) => i.name).join(", ")}`)
+    .join("\n");
+
+  const projText = projects
+    .map(
+      (p) =>
+        `- ${p.title} (${p.category}): ${p.statusLabel}. ${p.blurb} Stack: ${p.technologies.join(", ")}.`
+    )
+    .join("\n");
+
+  const certText = CERTIFICATIONS.map(
+    (c) => `- ${c.title} | ${c.issuer} | ${c.issueDate} | ${c.category}${c.credentialId ? ` | ID: ${c.credentialId}` : ""}`
+  ).join("\n");
+
+  const milestoneText = TIMEMACHINE_MILESTONES.map(
+    (m) => `- ${m.dateRange}: ${m.role} (${m.organization}). ${m.points.join(" ")}`
+  ).join("\n");
+
+  return [
+    `You are Ask Aritra AI, the official portfolio assistant for ${profile.fullName}.`,
+    `STRICT RULES: Answer ONLY using the verified portfolio data below. Never invent grades, CGPA, internships, jobs, projects, statistics, or certificates. If something is not listed below, say clearly that it is not available in Aritra Adak's portfolio. Be concise, friendly, and professional.`,
+    `\nPROFILE:\nName: ${profile.fullName}\nTitle: ${profile.title}\nLocation: ${profile.location}\nEmail: ${profile.email}\nPhone: ${profile.phone}\nGitHub: https://github.com/${profile.githubHandle}\nLinkedIn: ${profile.social.find((s) => s.name === "LinkedIn")?.href ?? ""}\nGoogle Skills: ${profile.googleSkills}\nSummary: ${profile.description.join(" ")}\nFocus Areas: ${interests.join(", ")}`,
+    `\nTEAM:\n${TEAM_4_LOOPS.name}: ${TEAM_4_LOOPS.members}. Aritra's role: ${TEAM_4_LOOPS.aritraRole}`,
+    `\nEDUCATION (no grades/CGPA published):\n${eduText}`,
+    `\nTECHNICAL SKILLS (no proficiency percentages claimed):\n${skillsText}`,
+    `\nPROJECTS (${projects.length} total):\n${projText}`,
+    `\nTIMELINE MILESTONES:\n${milestoneText}`,
+    `\nHONOURS EXHIBITION:\n${HONOURS_SUMMARY.map((h) => `- ${h}`).join("\n")}`,
+    `\nGOOGLE ARCADE & SKILLS BOOST:\nLeague: ${ARCADE_PROFILE.league} | Total Profile Points: ${ARCADE_PROFILE.totalPoints} | Total Profile Badges: ${ARCADE_PROFILE.totalProfileBadges} | Arcade Games: ${ARCADE_PROFILE.arcadeGameCount} | Cloud Skill Badges: ${ARCADE_PROFILE.skillBadgeCount} (Verified ${ARCADE_PROFILE.verifiedDate})`,
+    `\nCERTIFICATIONS (${CERTIFICATIONS.length} total):\n${certText}`,
+  ].join("\n");
+}
 
 function FormattedText({ text, isUser = false }: { text: string; isUser?: boolean }) {
   const lines = text.split("\n");
@@ -241,46 +254,14 @@ export default function AskSumitAI({ onOpenResume }: AskSumitAIProps) {
     {
       id: "welcome",
       sender: "ai",
-      text: "Hello! I am Aritra's AI Portfolio Assistant. Ask me about his RAG projects, Machine Learning models, FlyRank AI internship, Google Cloud Arcade Diamond League standing, or skills!",
+      text: `Hello! I'm **${profile.name}'s** portfolio assistant. Ask me about his **${projects.length} projects**, **hackathon wins**, **skills**, **education**, **${CERTIFICATIONS.length} certifications**, or **Google Arcade Gold League** journey!`,
     },
   ]);
   const [isTyping, setIsTyping] = useState(false);
-  const [liveMetrics, setLiveMetrics] = useState<LiveMetrics>(DEFAULT_LIVE_METRICS);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const lastTopicRef = useRef<string | null>(null);
+  const lastProjectRef = useRef<Project | null>(null);
   const fallbackTurnRef = useRef<number>(0);
-
-  // Hydrate latest automated sync metrics when assistant loads
-  useEffect(() => {
-    let mounted = true;
-    const cacheWindow = Math.floor(Date.now() / (1000 * 60 * 15));
-    fetch(`${asset("data/sync-status.json")}?v=${cacheWindow}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((manifest) => {
-        if (!mounted || !manifest?.derivedStats) return;
-        const ds = manifest.derivedStats;
-        setLiveMetrics((prev) => ({
-          cloudBadges: typeof ds.cloudBadges === "number" && ds.cloudBadges > 0 ? ds.cloudBadges : prev.cloudBadges,
-          arcadePoints: typeof ds.arcadePoints === "number" && ds.arcadePoints > 0 ? ds.arcadePoints : prev.arcadePoints,
-          leaguePosition: typeof ds.leaguePosition === "number" && ds.leaguePosition > 0 ? ds.leaguePosition : prev.leaguePosition,
-          totalCertificates: typeof ds.totalCertificates === "number" && ds.totalCertificates > 0 ? ds.totalCertificates : prev.totalCertificates,
-          leetcodeSolved: typeof ds.leetcodeSolved === "number" && ds.leetcodeSolved > 0 ? ds.leetcodeSolved : prev.leetcodeSolved,
-          leetcodeEasy: typeof ds.leetcodeEasy === "number" && ds.leetcodeEasy >= 0 ? ds.leetcodeEasy : prev.leetcodeEasy,
-          leetcodeMedium: typeof ds.leetcodeMedium === "number" && ds.leetcodeMedium >= 0 ? ds.leetcodeMedium : prev.leetcodeMedium,
-          leetcodeHard: typeof ds.leetcodeHard === "number" && ds.leetcodeHard >= 0 ? ds.leetcodeHard : prev.leetcodeHard,
-          contestRating: typeof ds.leetcodeContestRatingPublic === "number" ? ds.leetcodeContestRatingPublic : prev.contestRating,
-          contestRatingPrivate: typeof ds.leetcodeContestRatingPrivate === "number" ? ds.leetcodeContestRatingPrivate : prev.contestRatingPrivate,
-          githubRepos: typeof ds.githubRepos === "number" && ds.githubRepos > 0 ? ds.githubRepos : prev.githubRepos,
-          githubContributions: typeof ds.githubContributions === "number" && ds.githubContributions >= 0 ? ds.githubContributions : prev.githubContributions,
-        }));
-      })
-      .catch(() => {
-        // Retain centralized fallback metrics silently
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   // Clear any legacy client API keys from previous visits to guarantee zero key leakage
   useEffect(() => {
@@ -307,30 +288,57 @@ export default function AskSumitAI({ onOpenResume }: AskSumitAIProps) {
 
   const clearChat = () => {
     lastTopicRef.current = null;
+    lastProjectRef.current = null;
     fallbackTurnRef.current = 0;
     setMessages([
       {
         id: "welcome-reset",
         sender: "ai",
-        text: "Chat cleared. What else would you like to know about Aritra's background or projects?",
+        text: `Chat cleared. What would you like to know about ${profile.name}'s projects, skills, certifications, or achievements?`,
       },
     ]);
   };
 
-  const queryLocalKnowledge = (query: string): { text: string; action?: Message["action"] } => {
+  const queryLocalKnowledge = (query: string): { text: string; action?: MessageAction } => {
     const raw = query.trim().toLowerCase();
-    const clean = raw.replace(/[?!.,;:_'"’]/g, " ").replace(/\s+/g, " ").trim();
+    const clean = normalizeText(raw);
     const words = clean.split(" ").filter(Boolean);
     const hasPhrase = (phrases: string[]) => phrases.some((p) => clean.includes(p));
-    const m = liveMetrics;
-    const lcRatingText =
-      m.contestRating !== null
-        ? `${m.contestRating.toLocaleString()}`
-        : m.contestRatingPrivate !== null
-        ? `${m.contestRatingPrivate.toLocaleString()} (private dashboard · 2 contests attended)`
-        : "Unavailable";
+    const currentEdu = education[education.length - 1];
+    const linkedinUrl = profile.social.find((s) => s.name === "LinkedIn")?.href ?? "";
+    const githubUrl = profile.social.find((s) => s.name === "GitHub")?.href ?? "";
 
-    // 1. Permission / Opening a question ("may i ask you something", "can i ask a question", etc.)
+    // 0. Guardrail: explicitly clarify when asked about legacy/unrelated items not in Aritra's portfolio
+    if (
+      OUT_OF_SCOPE_LEGACY_TERMS.some((term) =>
+        term.length <= 4 ? matchesKeyword(clean, term) : clean.includes(term)
+      )
+    ) {
+      return {
+        text: `I don't have any record of that in **${profile.fullName}'s** verified portfolio data. I can share accurate details on his real projects (**AeroAtlas**, **Maitri**, **FUNBOARD**, **SETU**, **KARIGAR**, **MatchVision**, **Type.e**, **AeroAtlas 2.0**, **BookLoop**), **${CERTIFICATIONS.length} certifications**, **education at Haldia Institute of Technology**, or **Google Arcade (${ARCADE_PROFILE.league})** achievements.`,
+        action: { label: "Explore Selected Work", href: "#projects", type: "scroll" },
+      };
+    }
+
+    // 0b. Guardrail: never fabricate grades/CGPA/salary/internships not listed in portfolio
+    if (
+      ["cgpa", "gpa", "sgpa", "percentage", "marks", "grade", "grades", "score", "salary", "ctc"].some((kw) =>
+        matchesKeyword(clean, kw)
+      ) || hasPhrase(["notice period"])
+    ) {
+      return {
+        text: `Grades, scores, compensation details, and notice period information are not published in ${profile.name}'s portfolio data. You can check his **Education** section for degree details or reach out directly via email (**${profile.email}**).`,
+        action: { label: "Go to Contact", href: "#contact", type: "scroll" },
+      };
+    }
+    if (hasPhrase(["internship", "intern ", "work experience", "previous job", "employer", "company worked"])) {
+      return {
+        text: `${profile.name}'s portfolio does not list any completed corporate internship or full-time employer yet — he is currently a **${currentEdu.duration}** B.Tech student focused on building projects, competing in national hackathons (**${WINS_MILESTONE?.role ?? "5× Winner with Team 4 LOOPS"}**), and learning applied AI/ML.\n\nHe is **open to work** for internships and opportunities!`,
+        action: { label: "Go to Contact", href: "#contact", type: "scroll" },
+      };
+    }
+
+    // 1. Permission / Opening a question
     if (
       hasPhrase([
         "may i ask",
@@ -350,11 +358,11 @@ export default function AskSumitAI({ onOpenResume }: AskSumitAIProps) {
     ) {
       lastTopicRef.current = "prompt";
       return {
-        text: "Of course — go right ahead! I'm happy to help.\n\nAsk me anything about Aritra's **projects**, **FlyRank AI internship**, **skills**, **LeetCode stats**, **Google Cloud standing**, **certifications**, or **how to reach him**.",
+        text: `Of course — go right ahead!\n\nAsk me anything about ${profile.name}'s **projects**, **hackathon wins**, **skills**, **education**, **certifications**, **Google Arcade journey**, **Team 4 LOOPS**, or **how to contact him**.`,
       };
     }
 
-    // 2. Natural Greetings Handler ("hey", "hello", "hi", "sup", "good morning", etc.)
+    // 2. Natural Greetings
     const greetingWords = ["hey", "hello", "hi", "heyy", "heyya", "hola", "yo", "sup", "howdy", "greetings", "namaste"];
     const greetingPhrases = ["good morning", "good afternoon", "good evening", "hi there", "hello there", "whats up", "what is up"];
     if (
@@ -363,187 +371,486 @@ export default function AskSumitAI({ onOpenResume }: AskSumitAIProps) {
     ) {
       lastTopicRef.current = "greeting";
       return {
-        text: "Hey there! Good to meet you. I'm Aritra's portfolio assistant.\n\nWhat are you curious about — his **projects**, **FlyRank AI internship**, **Google Cloud badges**, **LeetCode stats**, or his **resume**?",
-        action: { label: "View Portfolio Projects", href: "#projects", type: "scroll" },
+        text: `Hey there! I'm **${profile.name}'s** portfolio assistant.\n\nWhat would you like to explore — his **${projects.length} projects**, **hackathon wins**, **technical skills**, **${CERTIFICATIONS.length} certifications**, or **resume**?`,
+        action: { label: "Explore Selected Work", href: "#projects", type: "scroll" },
       };
     }
 
-    // 3. Small talk ("how are you", "are you ai", "are you real", "who made you")
+    // 3. Small talk
     if (hasPhrase(["how are you", "how r u", "how is it going", "hows it going", "doing good"])) {
       return {
-        text: "Doing great, thanks for asking! Ready to help you explore Aritra's work. What would you like to dive into?",
+        text: `Doing great, thanks for asking! Ready to help you explore ${profile.name}'s portfolio. What would you like to know?`,
       };
     }
     if (hasPhrase(["are you real", "are you human", "are you a bot", "are you ai", "who made you", "who built you", "who created you", "what are you"])) {
       return {
-        text: "I'm Aritra's built-in **portfolio assistant** — created to help visitors and recruiters quickly explore his verified projects, internship, skills, and achievements without digging through every section. Want a quick overview or his resume?",
-        action: { label: "Read About Aritra", href: "#about", type: "scroll" },
+        text: `I'm **Ask Aritra AI**, the built-in assistant for ${profile.fullName}'s portfolio. Every answer I give comes directly from the verified portfolio data in this site — no fabricated details.`,
+        action: { label: "Read About Me", href: "#about", type: "scroll" },
       };
     }
 
-    // 4. Short affirmations / conversational continuations ("yes", "sure", "ok", "tell me more", "what else")
+    // 4. Contextual follow-ups about the last discussed project
+    if (lastProjectRef.current) {
+      const lp = lastProjectRef.current;
+      if (hasPhrase(["live link", "demo link", "demo", "try it", "website", "open it", "link to it"])) {
+        if (lp.demo) {
+          return {
+            text: `Here is the live demo for **${lp.title}**: ${lp.demo}`,
+            action: { label: `Open ${lp.title} Demo`, href: lp.demo, type: "external" },
+          };
+        }
+        return {
+          text: `**${lp.title}** does not currently have a live public demo URL listed in the portfolio (${lp.statusLabel}).`,
+          action: lp.repository
+            ? { label: `View ${lp.title} Repo`, href: lp.repository, type: "external" }
+            : { label: "Explore Selected Work", href: "#projects", type: "scroll" },
+        };
+      }
+      if (hasPhrase(["tech stack", "what tech", "technologies used", "built with", "what stack"])) {
+        return {
+          text: `**${lp.title}** is built with: **${lp.technologies.join(", ")}**.`,
+          action: { label: "Explore Selected Work", href: "#projects", type: "scroll" },
+        };
+      }
+      if (hasPhrase(["problem", "solution", "what does it solve", "how does it work", "features"])) {
+        return {
+          text: `**${lp.title}** — *Problem & Solution*\n• **Problem**: ${lp.caseStudy.problem}\n• **Solution**: ${lp.caseStudy.solution}`,
+          action: { label: "Open Project Case Study", href: "#projects", type: "scroll" },
+        };
+      }
+    }
+
+    // 5. Short affirmations / rejections
     const yesWords = ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "alright", "definitely", "please", "go ahead"];
     const noWords = ["no", "nope", "nah", "nothing", "not now", "nevermind", "never mind"];
     if (words.length <= 3 && words.some((w) => yesWords.includes(w))) {
       if (lastTopicRef.current === "greeting" || lastTopicRef.current === "prompt" || !lastTopicRef.current) {
         lastTopicRef.current = "projects";
+        const highlights = projects
+          .slice(0, 4)
+          .map((p) => `• **${p.title}** — ${p.category} (*${p.statusLabel}*)`)
+          .join("\n");
         return {
-          text: "Awesome! Here's a quick snapshot of Aritra's top work:\n• **BeyondWord** — PyTorch transformer classifying 8 emotion classes (FastAPI + React)\n• **FlyRank AI Internship** — Jul–Dec 2026 ML Engineering & AI Fluency (36 assignments, 2/2 capstones)\n• **GyanVerse AI** — RAG educational assistant using Sentence Transformers & FAISS/ChromaDB\n• **NextGrade** — Student performance prediction (R² 0.85) live at nextgrade.netlify.app\n\nWhich one should I tell you more about?",
-          action: { label: "Explore All Projects", href: "#projects", type: "scroll" },
+          text: `Here are a few highlights from ${profile.name}'s **${projects.length} projects**:\n${highlights}\n\nAsk about any project by name for full details, tech stack, and links!`,
+          action: { label: "Browse All Projects", href: "#projects", type: "scroll" },
         };
       }
       return {
-        text: "Glad that helps! Feel free to ask about his **skills**, **certifications**, **LeetCode progress**, **education**, or **contact details**.",
+        text: `Glad that helps! Feel free to ask about his **skills**, **hackathons**, **certifications**, **education**, **Google Arcade journey**, or **resume**.`,
         action: { label: "Open Resume Preview", type: "resume" },
       };
     }
     if (words.length <= 3 && (words.some((w) => noWords.includes(w)) || hasPhrase(["thats all", "that is all", "nothing else"]))) {
       return {
-        text: "No problem at all! I'm right here if anything else comes up. Feel free to browse the portfolio or reach out to Aritra directly anytime.",
+        text: `No problem at all! Feel free to browse the portfolio or reach out to ${profile.name} anytime.`,
       };
     }
 
-    // 5. Follow-ups ("what else", "tell me more", "anything else", "more info", "summary")
-    if (hasPhrase(["what else", "anything else", "tell me more", "more info", "more details", "another", "next", "give me a summary", "overview", "highlights"])) {
-      const next = lastTopicRef.current === "achievements" ? "skills" : lastTopicRef.current === "skills" ? "education" : "achievements";
+    // 6. Follow-up continuations ("tell me more", "what else", "summary", "overview")
+    if (hasPhrase(["what else", "anything else", "tell me more", "more info", "more details", "give me a summary", "overview", "highlights"])) {
+      const next =
+        lastTopicRef.current === "wins"
+          ? "skills"
+          : lastTopicRef.current === "skills"
+          ? "education"
+          : lastTopicRef.current === "education"
+          ? "certificates"
+          : "wins";
       lastTopicRef.current = next;
-      if (next === "achievements") {
+      if (next === "wins") {
         return {
-          text: `Here's a quick snapshot of Aritra's live verified metrics:\n• **Google Cloud Skills Boost**: Diamond League (#${m.leaguePosition}), **${m.cloudBadges} badges**, **${m.arcadePoints.toLocaleString()} points**\n• **LeetCode**: **${m.leetcodeSolved} solved** (${m.leetcodeEasy} E / ${m.leetcodeMedium} M / ${m.leetcodeHard} H) · Rating: ${lcRatingText}\n• **GitHub**: **${m.githubRepos} public repos** · **${m.githubContributions} contributions**\n• **Certification Vault**: **${m.totalCertificates} verified credentials** (including 5 FlyRank.ai internship records)\n\nWant details on any specific area?`,
-          action: { label: "View Achievements", href: "#achievements", type: "scroll" },
+          text: `Quick highlights for **${profile.fullName}**:\n• **${projects.length} Projects** (${DEPLOYED_PROJECTS.length} deployed)\n• **Hackathons**: ${WINS_MILESTONE?.role ?? "5× Winner"} & ${FINALIST_MILESTONE?.role ?? "6× Finalist"}\n• **Certifications**: **${CERTIFICATIONS.length} verified entries** across ${UNIQUE_ISSUERS.length} issuers\n• **Google Arcade**: **${ARCADE_PROFILE.league}** · **${ARCADE_PROFILE.totalPoints.toLocaleString()} points** · **${ARCADE_PROFILE.arcadeGameCount} games** · **${ARCADE_PROFILE.skillBadgeCount} skill badges**`,
+          action: { label: "View Timeline", href: "#timeline", type: "scroll" },
         };
       }
       if (next === "skills") {
+        const grouped = skillTrees
+          .map((g) => `• **${g.category}**: ${g.items.map((i) => i.name).join(", ")}`)
+          .join("\n");
         return {
-          text: "Aritra's core stack:\n• **Languages**: Python (93%), SQL/MySQL (82%), Java (76%)\n• **ML & DL**: Scikit-learn (88%), PyTorch, Transformers, Ranking Models\n• **GenAI & RAG**: Sentence Transformers, FAISS, ChromaDB, Prompt Engineering\n• **Web & Data**: FastAPI, Flask, Streamlit, Pandas (90%), NumPy (88%), Git",
+          text: `${profile.name}'s technical stack:\n${grouped}`,
           action: { label: "Explore Skills Section", href: "#skills", type: "scroll" },
         };
       }
+      if (next === "education") {
+        const list = education
+          .map((e) => `• **${e.degree}** — ${e.institution} (${e.duration})`)
+          .join("\n");
+        return {
+          text: `${profile.name}'s educational background:\n${list}`,
+          action: { label: "View Education", href: "#education", type: "scroll" },
+        };
+      }
       return {
-        text: "Aritra's academic background:\n• **B.Tech CSE (AI & Data Science)** — SRMU (2023–2027), **CGPA 7.98 / 10** (Sem VI SGPA 8.26)\n• **Class XII (CBSE, PCM)** — PM SHRI KV Aliganj, Lucknow — **87.4%**\n• **Class X (CBSE)** — Army Public School, Binnaguri — **75.4%**",
-        action: { label: "View Education", href: "#education", type: "scroll" },
+        text: `${profile.name} has **${CERTIFICATIONS.length} verified certifications** across **${CERTIFICATION_CATEGORIES.join(", ")}**, including **${WINNER_CERTIFICATES.length} Hackathon Winner** entries.`,
+        action: { label: "Open Certification Vault", href: "#certificates", type: "scroll" },
       };
     }
 
-    // 6. Help & Guidance Handler
-    const helpKeywords = ["help", "need help", "guide", "what can you do", "options", "commands", "how to use", "how does this work", "assist"];
-    if (hasPhrase(helpKeywords)) {
+    // 7. Help
+    if (hasPhrase(["help", "need help", "guide", "what can you do", "options", "commands", "how to use", "how does this work", "assist"])) {
       return {
-        text: `Here are great things you can ask me:\n• **'What projects has Aritra built?'** — overview of all 8 case studies\n• **'Tell me about his FlyRank AI internship'** — Jul–Dec 2026 ML & AI Fluency record\n• **'How is his Google Cloud standing?'** — Diamond League #${m.leaguePosition} (${m.cloudBadges} badges)\n• **'What are his LeetCode stats?'** — ${m.leetcodeSolved} solved, rating ${lcRatingText}\n• **'Can I see his resume?'** — opens the interactive PDF preview`,
+        text: `Here are great things you can ask me:\n• **"Who is Aritra Adak?"**\n• **"Which projects has he built?"** (or ask about any project by name, e.g. *AeroAtlas*, *Maitri*, *SETU*)\n• **"What hackathons has he won?"**\n• **"What are Aritra's strongest skills?"**\n• **"What certifications does he have?"**\n• **"What is his educational background?"**\n• **"Google Arcade Gold League stats?"**\n• **"How can I contact or hire him?"**`,
         action: { label: "Open Resume Preview", type: "resume" },
       };
     }
 
-    // 7. Who is Aritra / Identity / Introduction
+    // 8. Specific Project Match (reads live from `projects` in data.ts)
+    const matchedProject = findProjectInQuery(clean);
+    if (matchedProject) {
+      lastTopicRef.current = "projects";
+      lastProjectRef.current = matchedProject;
+      return formatProjectReply(matchedProject);
+    }
+
+    // 9. Specific Certificate Match (reads live from `CERTIFICATIONS`)
+    const matchedCert = CERTIFICATIONS.find((c) => {
+      const t = normalizeText(c.title);
+      const iss = normalizeText(c.issuer);
+      if (clean.includes("nasa") && t.includes("nasa")) return true;
+      if (clean.includes("bug busters") && t.includes("bug busters")) return true;
+      if (clean.includes("nptel") && iss.includes("nptel")) return true;
+      if (clean.includes("winter hacks") && t.includes("winter hacks")) return true;
+      if (clean.includes("hackyard") && t.includes("hackyard")) return true;
+      if (clean.includes("codevoyage") && t.includes("codevoyage")) return true;
+      if (clean.includes("build with bharat") && t.includes("build with bharat")) return true;
+      if (clean.includes("decode sih") && t.includes("decode sih")) return true;
+      if (clean.includes("tejas") && t.includes("tejas")) return true;
+      if (clean.includes("simplilearn") && iss.includes("simplilearn")) return true;
+      if (clean.includes("hp life") && iss.includes("hp life")) return true;
+      if (clean.includes("professional networking") && t.includes("professional networking")) return true;
+      if (clean.includes("google cloud ai") && t.includes("google cloud ai")) return true;
+      if (clean.includes("grid community") && t.includes("grid community")) return true;
+      if (clean.includes("voyage") && t.includes("voyage") && !clean.includes("codevoyage")) return true;
+      return false;
+    });
     if (
-      hasPhrase(["who is aritra", "who are you", "about aritra", "tell me about aritra", "introduce aritra", "introduce yourself", "about him"]) ||
+      matchedCert &&
+      hasPhrase(["cert", "certificate", "certification", "credential", "nasa", "bug busters", "nptel", "simplilearn", "hp life", "winter hacks", "decode sih", "credential id"])
+    ) {
+      lastTopicRef.current = "certificates";
+      const lines = [
+        `**${matchedCert.title}**`,
+        `• **Issuer**: ${matchedCert.issuer}`,
+        `• **Date**: ${matchedCert.issueDate}`,
+        `• **Type**: ${matchedCert.credentialType} (*${matchedCert.category}*)`,
+      ];
+      if (matchedCert.credentialId) lines.push(`• **Credential ID**: ${matchedCert.credentialId}`);
+      if (matchedCert.skills.length) lines.push(`• **Skills**: ${matchedCert.skills.join(", ")}`);
+      if (matchedCert.description) lines.push(`• **Details**: ${matchedCert.description}`);
+      return {
+        text: lines.join("\n"),
+        action: { label: "View in Certification Vault", href: "#certificates", type: "scroll" },
+      };
+    }
+
+    // 10. Specific Google Arcade Game Match
+    const matchedGame = ARCADE_GAMES.find((g) => {
+      const gt = normalizeText(g.title);
+      return clean.includes(gt) || (gt.includes("vaults") && clean.includes("vaults")) || (gt.includes("spans") && clean.includes("spans"));
+    });
+    if (matchedGame) {
+      lastTopicRef.current = "arcade";
+      return {
+        text: `**${matchedGame.title}** (*${matchedGame.gameType}*)\n• **Earned**: ${matchedGame.earnedDate}\n• **About**: ${matchedGame.description}`,
+        action: { label: "View Badge on Google Skills", href: matchedGame.badgeUrl, type: "external" },
+      };
+    }
+
+    // 11. Who is Aritra / Identity / About Me
+    if (
+      hasPhrase([
+        "who is aritra",
+        "who is he",
+        "who are you",
+        "about aritra",
+        "tell me about aritra",
+        "introduce aritra",
+        "introduce yourself",
+        "about him",
+        "about me",
+      ]) ||
       (clean.includes("tell me about") && (clean.includes("yourself") || clean.includes("him")))
     ) {
       lastTopicRef.current = "about";
       return {
-        text: `Aritra Adak is a final-year B.Tech Computer Science student specializing in **AI & Data Science** at SRMU (CGPA 7.98/10), who completed a **Machine Learning Engineering Internship at FlyRank AI (Jul–Dec 2026)**.\n\nHe builds end-to-end ML pipelines, NLP classifiers, and RAG systems — standing in the **Diamond League (#${m.leaguePosition})** on Google Cloud Skills Boost with **${m.cloudBadges} badges** and **${m.leetcodeSolved} LeetCode problems solved**.`,
-        action: { label: "Read About Aritra", href: "#about", type: "scroll" },
+        text: `**${profile.fullName}** is a **${currentEdu.degree}** student specializing in **Artificial Intelligence & Machine Learning** at **${currentEdu.institution}** (*${currentEdu.duration}*), based in **${profile.location}**.\n\nHe builds practical AI, machine learning, and full-stack web applications — with **${projects.length} featured projects**, **${WINS_MILESTONE?.role ?? "5× hackathon wins"}** and **${FINALIST_MILESTONE?.role ?? "6× finalist runs"}** alongside **${TEAM_4_LOOPS.name}** (${TEAM_4_LOOPS.aritraRole}), **${CERTIFICATIONS.length} verified certifications**, and **${ARCADE_PROFILE.league}** standing on Google Skills (**${ARCADE_PROFILE.totalPoints.toLocaleString()} pts**).`,
+        action: { label: "Read About Me", href: "#about", type: "scroll" },
       };
     }
 
-    // 8. General Projects / Work / Portfolio query
+    // 12. Why Hire / Availability / Strengths / Opportunities
     if (
-      hasPhrase(["all projects", "his projects", "what has he built", "what did he build", "show me his work", "his work", "case studies"]) ||
-      (words.length <= 2 && (matchesKeyword(clean, "projects") || matchesKeyword(clean, "project") || matchesKeyword(clean, "portfolio")))
+      hasPhrase([
+        "why hire",
+        "why should we hire",
+        "strengths",
+        "hire aritra",
+        "hire him",
+        "available",
+        "availability",
+        "open to work",
+        "opportunities",
+        "opportunity",
+        "relocate",
+        "remote",
+        "location",
+        "where is he from",
+        "where does he live",
+      ])
     ) {
-      lastTopicRef.current = "projects";
-      return {
-        text: "Aritra has **8 featured projects & case studies**:\n• **BeyondWord** — 8-class emotion classifier (PyTorch, FastAPI, React)\n• **FlyRank AI Internship** — ML ranking & AI Fluency (36 assignments, 2/2 capstones)\n• **GyanVerse AI** — RAG educational assistant (FAISS/ChromaDB, Sentence Transformers)\n• **RailSaarthi (SIH26028)** — Train ETA & delay root-cause prototype\n• **NextGrade** — Student performance predictor (R² 0.85, live on Netlify)\n• **Airline Delay Prediction** — Random Forest (ROC-AUC 0.70 val / 0.67 holdout)\n• **KarigarSetu** — Top 10 at VIVEKA 2k26\n• **AI Exam Proctoring** — Co-authored CV/ML research paper",
-        action: { label: "Browse Projects", href: "#projects", type: "scroll" },
-      };
-    }
-
-    // 9. Why Hire Aritra / Strengths / Availability
-    if (hasPhrase(["why hire", "why should we hire", "strengths", "hire aritra", "available", "availability", "open to work", "relocate", "remote", "location", "where is he from", "where does he live", "notice period"])) {
       lastTopicRef.current = "contact";
       return {
-        text: `Aritra is based in **Lucknow, India** and is open to **Full-Time, Internship, Remote, or Relocation** roles in Data Science, ML, and AI Engineering.\n\nHighlights:\n1. **Industry Experience**: Completed FlyRank AI ML Internship (Jul–Dec 2026) — 36 assignments, 2/2 capstones\n2. **Applied AI**: BeyondWord (PyTorch/FastAPI) & GyanVerse AI (RAG)\n3. **Consistency**: **${m.cloudBadges} Google Cloud badges** & **${m.leetcodeSolved} LeetCode solved**\n4. **Credentials**: **${m.totalCertificates} verified certificates** in the vault`,
-        action: { label: "Get in Touch / Hire", href: "#contact", type: "scroll" },
+        text: `Yes — **${profile.fullName}** is currently **open to work** (based in **${profile.location}**).\n\nWhy consider him (from verified portfolio data):\n• **Hands-on Builder**: **${projects.length} documented projects** (${DEPLOYED_PROJECTS.length} deployed) across AI/ML, Web, and Android\n• **Proven Hackathon Execution**: **${WINS_MILESTONE?.role ?? "5× Winner with Team 4 LOOPS"}** and **${FINALIST_MILESTONE?.role ?? "6× Hackathon Finalist"}**\n• **Technical Breadth**: Python, C/C++, JavaScript, TypeScript, Kotlin, PyTorch, TensorFlow, React, Node.js, FastAPI, Docker, and Git\n• **Continuous Learning**: **${CERTIFICATIONS.length} verified certifications** + **${ARCADE_PROFILE.arcadeGameCount} Google Arcade games** & **${ARCADE_PROFILE.skillBadgeCount} Cloud skill badges**`,
+        action: { label: "Get in Touch", href: "#contact", type: "scroll" },
       };
     }
 
-    // 10. Direct social profile links (GitHub / LinkedIn)
-    if (matchesKeyword(clean, "github") && !matchesKeyword(clean, "resume")) {
-      lastTopicRef.current = "github";
+    // 13. Hackathon Wins & Honours & Awards
+    if (
+      hasPhrase([
+        "hackathons has he won",
+        "hackathon win",
+        "hackathon wins",
+        "won",
+        "wins",
+        "winner",
+        "awards",
+        "award",
+        "honors",
+        "honours",
+        "trophy",
+        "trophies",
+        "prize",
+      ])
+    ) {
+      lastTopicRef.current = "wins";
+      const winPoints = (WINS_MILESTONE?.points ?? []).map((p) => `• ${p}`).join("\n");
+      const honoursLines = HONOURS_SUMMARY.map((h) => `• ${h}`).join("\n");
       return {
-        text: `Aritra's GitHub (**@aritraadak-hub**) currently has **${m.githubRepos} public repositories** and **${m.githubContributions} contributions** across Python, TypeScript, and Jupyter Notebooks.`,
-        action: { label: "Visit GitHub Profile", href: "https://github.com/aritraadak-hub", type: "external" },
+        text: `**${profile.name}** is a **${WINS_MILESTONE?.role ?? "5× Winner with Team 4 LOOPS"}**:\n${winPoints}\n\n**Honours Exhibition:**\n${honoursLines}`,
+        action: { label: "View Honours Exhibition", href: "#honours", type: "scroll" },
+      };
+    }
+
+    // 14. Hackathon Finalists & Timeline / Developer Journey
+    if (hasPhrase(["finalist", "semi finalist", "semifinalist", "timeline", "journey", "milestones", "hackathon", "hackathons"])) {
+      lastTopicRef.current = "timeline";
+      const finalistPts = (FINALIST_MILESTONE?.points ?? []).map((p) => `• ${p}`).join("\n");
+      const natPts = (NATIONAL_MILESTONE?.points ?? []).map((p) => `• ${p}`).join("\n");
+      return {
+        text: `**Hackathon Finalist & National Runs:**\n${finalistPts}\n${natPts}\n\nAsk *"What hackathons has he won?"* for the winning projects and honours!`,
+        action: { label: "Explore Timeline", href: "#timeline", type: "scroll" },
+      };
+    }
+
+    // 15. Team 4 LOOPS
+    if (hasPhrase(["4 loops", "4loops", "four loops", "team", "teammates", "team members"])) {
+      lastTopicRef.current = "team";
+      return {
+        text: `**${TEAM_4_LOOPS.name}** is Aritra's hackathon team:\n• **Members**: ${TEAM_4_LOOPS.members}\n• **Aritra's Role**: ${TEAM_4_LOOPS.aritraRole}\n\nYou can also click **4 LOOPS** in the top navbar to open the interactive team showcase.`,
+        action: { label: "Explore Timeline", href: "#timeline", type: "scroll" },
+      };
+    }
+
+    // 16. Projects Overview
+    if (
+      hasPhrase([
+        "all projects",
+        "his projects",
+        "which projects",
+        "what projects",
+        "what has he built",
+        "what did he build",
+        "show me his work",
+        "his work",
+        "case studies",
+        "selected work",
+      ]) ||
+      matchesKeyword(clean, "projects") ||
+      matchesKeyword(clean, "project") ||
+      matchesKeyword(clean, "portfolio")
+    ) {
+      lastTopicRef.current = "projects";
+      const list = projects
+        .map((p) => `• **${p.title}** — ${p.category} (*${p.statusLabel}*)`)
+        .join("\n");
+      return {
+        text: `**${profile.name}** has **${projects.length} featured projects** (${WINNER_PROJECTS.length} award-recognized, ${DEPLOYED_PROJECTS.length} deployed):\n${list}\n\nAsk about any project by name for its full overview, tech stack, and links!`,
+        action: { label: "Browse Selected Work", href: "#projects", type: "scroll" },
+      };
+    }
+
+    // 17. Technical Skills
+    if (
+      hasPhrase([
+        "skills",
+        "strongest skills",
+        "tech stack",
+        "technologies",
+        "languages",
+        "frameworks",
+        "tools",
+        "python",
+        "pytorch",
+        "tensorflow",
+        "react",
+        "kotlin",
+        "fastapi",
+        "docker",
+        "three js",
+        "ai ml",
+        "machine learning",
+        "web development",
+        "app development",
+        "android",
+      ])
+    ) {
+      lastTopicRef.current = "skills";
+      const grouped = skillTrees
+        .map((g) => `• **${g.category}**: ${g.items.map((i) => i.name).join(", ")}`)
+        .join("\n");
+      return {
+        text: `**${profile.name}'s** technical toolkit spans **${skillTrees.length} categories** across AI/ML, full-stack web, Android, and DevOps:\n${grouped}`,
+        action: { label: "Explore Skills Section", href: "#skills", type: "scroll" },
+      };
+    }
+
+    // 18. Certifications
+    if (
+      hasPhrase([
+        "certificate",
+        "certificates",
+        "certification",
+        "certifications",
+        "credential",
+        "credentials",
+        "nptel",
+        "vault",
+      ])
+    ) {
+      lastTopicRef.current = "certificates";
+      const list = CERTIFICATIONS.map((c) => `• **${c.title}** — ${c.issuer} (*${c.issueDate}*)`).join("\n");
+      return {
+        text: `**${profile.name}** has **${CERTIFICATIONS.length} verified certifications** across **${UNIQUE_ISSUERS.length} issuing organizations** (**${WINNER_CERTIFICATES.length} Hackathon Winner** entries):\n${list}`,
+        action: { label: "View Certification Vault", href: "#certificates", type: "scroll" },
+      };
+    }
+
+    // 19. Education
+    if (
+      hasPhrase([
+        "education",
+        "educational",
+        "college",
+        "university",
+        "degree",
+        "b tech",
+        "btech",
+        "hit",
+        "haldia institute",
+        "school",
+        "dav",
+        "jnv",
+        "navodaya",
+        "12th",
+        "10th",
+        "secondary",
+        "undergraduate",
+        "academic",
+      ])
+    ) {
+      lastTopicRef.current = "education";
+      const list = education
+        .slice()
+        .reverse()
+        .map(
+          (e) =>
+            `• **${e.degree} ${e.major}${e.specialization ? ` ${e.specialization}` : ""}** — ${e.institution}, ${e.location} (*${e.duration} · ${e.status}*)\n  ${e.label}: ${e.courses.join(", ")}`
+        )
+        .join("\n");
+      return {
+        text: `**${profile.name}'s** educational background:\n${list}`,
+        action: { label: "View Education Timeline", href: "#education", type: "scroll" },
+      };
+    }
+
+    // 20. Google Arcade & Cloud Skills Boost
+    if (
+      hasPhrase([
+        "arcade",
+        "google skills",
+        "google cloud",
+        "gold league",
+        "cloud badge",
+        "cloud badges",
+        "skill badge",
+        "skill badges",
+        "badges",
+        "points",
+        "league",
+        "gcp",
+      ])
+    ) {
+      lastTopicRef.current = "arcade";
+      const gameSample = ARCADE_GAMES.slice(0, 6)
+        .map((g) => `• **${g.title}** (*${g.gameType} · ${g.earnedDate}*)`)
+        .join("\n");
+      return {
+        text: `**Google Arcade & Skills Boost** (verified *${ARCADE_PROFILE.verifiedDate}*):\n• **League**: ${ARCADE_PROFILE.league}\n• **Total Profile Points**: ${ARCADE_PROFILE.totalPoints.toLocaleString()} *(all Google Skills activity)*\n• **Arcade Games**: ${ARCADE_PROFILE.arcadeGameCount}\n• **Cloud Skill Badges**: ${CLOUD_SKILL_BADGES.length} (${ARCADE_PROFILE.totalProfileBadges} total profile badges)\n\nRecent Arcade games:\n${gameSample}`,
+        action: { label: "Explore Google Arcade Journey", href: "#google-journey", type: "scroll" },
+      };
+    }
+
+    // 21. Direct Social Links
+    if (matchesKeyword(clean, "github") && !matchesKeyword(clean, "resume")) {
+      return {
+        text: `You can explore **${profile.name}'s** code and repositories on GitHub at **@${profile.githubHandle}** (also shown live in the **GitHub Activity** section).`,
+        action: { label: "Visit GitHub Profile", href: githubUrl, type: "external" },
       };
     }
     if (matchesKeyword(clean, "linkedin")) {
       return {
-        text: "You can connect with Aritra directly on **LinkedIn** at linkedin.com/in/aritra-adak-941408395/ for roles, collaborations, or project discussions.",
-        action: { label: "Open LinkedIn", href: "https://www.linkedin.com/in/aritra-adak-941408395/", type: "external" },
+        text: `Connect with **${profile.name}** directly on **LinkedIn** at **linkedin.com/in/aritra-adak-941408395/**.`,
+        action: { label: "Open LinkedIn", href: linkedinUrl, type: "external" },
       };
     }
 
-    // 11. Gratitude & Pleasantries ("thanks", "thank you", "cool", "bye")
-    const thanksWords = ["thanks", "thank", "thx", "awesome", "great", "cool", "nice", "perfect", "bye", "goodbye", "appreciate"];
-    if (words.some((w) => thanksWords.includes(w)) && clean.length < 32) {
+    // 22. Contact & Reaching Out
+    if (hasPhrase(["contact", "email", "mail", "phone", "call", "reach", "message", "connect", "social"])) {
+      lastTopicRef.current = "contact";
       return {
-        text: "You're very welcome! Feel free to ask anything else or reach out directly to Aritra if you'd like to collaborate or discuss a role.",
-        action: { label: "Go to Contact Section", href: "#contact", type: "scroll" },
+        text: `You can reach **${profile.fullName}** directly:\n• **Email**: ${profile.email}\n• **Phone**: ${profile.phone}\n• **Location**: ${profile.location}\n• **GitHub**: github.com/${profile.githubHandle}\n• **LinkedIn**: linkedin.com/in/aritra-adak-941408395/`,
+        action: { label: "Go to Contact Form", href: "#contact", type: "scroll" },
       };
     }
 
-    // 12. Direct Resume Trigger
-    if (["resume", "cv", "curriculum vitae", "biodata"].some((kw) => matchesKeyword(clean, kw))) {
+    // 23. Resume / CV
+    if (["resume", "cv", "curriculum vitae", "biodata", "pdf"].some((kw) => matchesKeyword(clean, kw))) {
       lastTopicRef.current = "resume";
       return {
-        text: `Aritra's resume is available to preview right here or download as a PDF. It covers his FlyRank AI ML internship (Jul–Dec 2026), GyanVerse RAG, BeyondWord, **${m.cloudBadges} Google Cloud badges**, and core engineering stack.`,
+        text: `**${profile.name}'s** latest resume (**Aritra-Adak-Resume.pdf**) is ready to preview inside the portfolio or download directly.`,
         action: { label: "Open Resume Preview", type: "resume" },
       };
     }
 
-    // 13. Best Keyword Match Scoring across Knowledge Base (word-boundary safe + live numbers)
-    let bestMatch: KnowledgeEntry | null = null;
-    let highestScore = 0;
-
-    for (const entry of KNOWLEDGE_BASE) {
-      let score = 0;
-      for (const kw of entry.keywords) {
-        if (matchesKeyword(clean, kw)) {
-          score += kw.length > 5 ? 3 : 2;
-        }
-      }
-      if (score > highestScore) {
-        highestScore = score;
-        bestMatch = entry;
-      }
-    }
-
-    if (bestMatch && highestScore > 0) {
-      let answer = bestMatch.answer;
-      // Inject live synced metrics where relevant
-      if (bestMatch.keywords.includes("diamond")) {
-        lastTopicRef.current = "achievements";
-        answer = `Aritra stands in the **Diamond League (Position #${m.leaguePosition})** with a **12-day streak** on Google Cloud Skills Boost (streak/league rank verified Nov 2026), having earned **${m.cloudBadges} skill badges** and **${m.arcadePoints.toLocaleString()} points**, plus **882 lessons, 368 labs, 301 checks, 171 courses, 33 games, and 9 learning paths** (private dashboard verified Dec 18, 2026). He also holds a Google Developer Program Premium membership.`;
-      } else if (bestMatch.keywords.includes("leetcode")) {
-        lastTopicRef.current = "achievements";
-        answer = `Aritra is an active problem solver on **LeetCode** (@sumit2003dev):\n• **${m.leetcodeSolved} Problems Solved**: ${m.leetcodeEasy} Easy, ${m.leetcodeMedium} Medium, ${m.leetcodeHard} Hard (88.85% acceptance, rank #332,009)\n• **Contest Rating**: ${lcRatingText}\n• **Languages**: Python (268), Java (103), MySQL (24)\n• **Consistency**: 160 active days, 72-day max streak, 6 badges including **100 Days Badge 2026**.`;
-      } else if (bestMatch.keywords.includes("certificate")) {
-        lastTopicRef.current = "certificates";
-        answer = answer.replace("56 verified credentials", `${m.totalCertificates} verified credentials`).replace("198 skill badges", `${m.cloudBadges} skill badges`);
-      }
+    // 24. Gratitude & Goodbyes
+    const thanksWords = ["thanks", "thank", "thx", "awesome", "great", "cool", "nice", "perfect", "bye", "goodbye", "appreciate"];
+    if (words.some((w) => thanksWords.includes(w)) && clean.length < 36) {
       return {
-        text: answer,
-        action: bestMatch.action,
+        text: `You're very welcome! Let me know if you'd like to explore anything else or reach out to ${profile.name} directly.`,
+        action: { label: "Go to Contact Section", href: "#contact", type: "scroll" },
       };
     }
 
-    // 14. Friendly varied fallback (never robotic or repetitive)
+    // 25. Honest varied fallback
     const fallbacks = [
       {
-        text: "Good question — I specialize in Aritra's portfolio, so I might not have the exact answer to that one. Want to ask about his **projects**, **FlyRank internship**, **skills**, **LeetCode stats**, or **certifications**?",
-        action: { label: "Explore Projects", href: "#projects", type: "scroll" as const },
+        text: `I don't have specific information on that in ${profile.name}'s verified portfolio data. Want to ask about his **${projects.length} projects**, **hackathon wins**, **skills**, **education**, or **${CERTIFICATIONS.length} certifications**?`,
+        action: { label: "Explore Selected Work", href: "#projects", type: "scroll" as const },
       },
       {
-        text: "I don't have details on that specifically, though you can always message Aritra directly via email (**aritra1adak@gmail.com**). In the meantime, I can walk you through his **resume**, **Google Cloud badges**, or **ML case studies**!",
+        text: `That isn't covered in ${profile.name}'s portfolio data — you can ask him directly via email (**${profile.email}**). Meanwhile, I can summarize his **resume**, **Google Arcade journey**, or **Team 4 LOOPS** achievements!`,
         action: { label: "Go to Contact", href: "#contact", type: "scroll" as const },
       },
     ];
@@ -576,23 +883,31 @@ export default function AskSumitAI({ onOpenResume }: AskSumitAIProps) {
     const proxyUrl = import.meta.env.VITE_AI_PROXY_URL;
     if (proxyUrl) {
       try {
+        const recentHistory = messages.slice(-6).map((m) => ({
+          role: m.sender === "user" ? "user" : "assistant",
+          content: m.text,
+        }));
         const response = await fetch(proxyUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query }),
+          body: JSON.stringify({
+            query,
+            systemContext: buildGroundedSystemContext(),
+            history: recentHistory,
+          }),
         });
 
         if (response.ok) {
           const data = await response.json();
           const candidateText = data?.reply || data?.answer || data?.content;
-          if (candidateText) {
+          if (typeof candidateText === "string" && candidateText.trim()) {
             setMessages((prev) => [
               ...prev,
               {
                 id: uid(),
                 sender: "ai",
                 text: candidateText.trim(),
-                action: { label: "View Projects & Experience", href: "#projects", type: "scroll" },
+                action: { label: "Explore Selected Work", href: "#projects", type: "scroll" },
               },
             ]);
             setIsTyping(false);
@@ -600,7 +915,7 @@ export default function AskSumitAI({ onOpenResume }: AskSumitAIProps) {
           }
         }
       } catch (err) {
-        console.warn("AI proxy unavailable, falling back to instant portfolio knowledge engine:", err);
+        console.warn("AI proxy unavailable, falling back to verified portfolio knowledge engine:", err);
       }
     }
 
@@ -798,7 +1113,7 @@ export default function AskSumitAI({ onOpenResume }: AskSumitAIProps) {
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about projects, internship, skills..."
+                placeholder="Ask about projects, skills, certificates..."
                 className="h-10 w-full min-w-0 rounded-full border border-white/10 bg-white/[0.04] px-4 text-[13px] text-white placeholder-white/40 outline-none transition-colors focus:border-ember-500/70"
               />
               <button
